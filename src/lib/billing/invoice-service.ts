@@ -511,6 +511,134 @@ export async function createCreditNote(params: {
   });
 }
 
+/**
+ * Raise the real tax invoice from a proforma.
+ *
+ * A proforma asks a client for money before the work is billed; it carries no
+ * GST liability, is not revenue, and is never chased as a receivable. Once the
+ * money arrives the sale is real and has to be recorded on a document that is
+ * numbered in the tax series and can be filed.
+ *
+ * The figures are copied rather than recalculated, so the client is billed the
+ * amount they were quoted and agreed to — a rate or a place of supply that
+ * changed in between must not silently change the total. The new invoice opens
+ * as a DRAFT so it can be checked and sent like any other.
+ */
+export async function convertProformaToTaxInvoice(
+  proformaId: string,
+  actor: QuickInvoiceActor
+) {
+  const proforma = await prisma.invoice.findUniqueOrThrow({
+    where: { id: proformaId },
+    include: { items: true, convertedTo: { select: { id: true, number: true } } },
+  });
+
+  if (proforma.kind !== 'PROFORMA') {
+    throw new Error(`${proforma.number} is not a proforma.`);
+  }
+  if (proforma.convertedTo.length > 0) {
+    throw new Error(
+      `${proforma.number} was already converted into ${proforma.convertedTo[0].number}.`
+    );
+  }
+  if (proforma.status === 'CANCELLED') {
+    throw new Error(`${proforma.number} is cancelled.`);
+  }
+
+  const company = await getCompanyProfile();
+  const issueDate = new Date();
+
+  return prisma.$transaction(async (tx) => {
+    const allocated = await allocateInvoiceNumber(tx, {
+      kind: 'TAX_INVOICE',
+      prefix: company.invoicePrefix,
+      issueDate,
+    });
+
+    const invoice = await tx.invoice.create({
+      data: {
+        kind: 'TAX_INVOICE',
+        number: allocated.number,
+        fyLabel: allocated.fyLabel,
+        seq: allocated.seq,
+
+        clientId: proforma.clientId,
+        clientName: proforma.clientName,
+        clientLegalName: proforma.clientLegalName,
+        clientGstin: proforma.clientGstin,
+        clientEmail: proforma.clientEmail,
+        clientPhone: proforma.clientPhone,
+        billingAddress: proforma.billingAddress,
+        placeOfSupply: proforma.placeOfSupply,
+        companySnapshot: proforma.companySnapshot as Prisma.InputJsonValue,
+
+        currency: proforma.currency,
+        fxRate: proforma.fxRate,
+        amountBasis: proforma.amountBasis,
+        taxTreatment: proforma.taxTreatment,
+        sacCode: proforma.sacCode,
+
+        enteredAmount: proforma.enteredAmount,
+        subTotal: proforma.subTotal,
+        discount: proforma.discount,
+        gstRate: proforma.gstRate,
+        cgst: proforma.cgst,
+        sgst: proforma.sgst,
+        igst: proforma.igst,
+        taxTotal: proforma.taxTotal,
+        roundOff: proforma.roundOff,
+        total: proforma.total,
+        tdsRate: proforma.tdsRate,
+        tdsAmount: proforma.tdsAmount,
+        netReceivable: proforma.netReceivable,
+        amountPaid: new Prisma.Decimal(0),
+        balanceDue: proforma.total,
+
+        status: 'DRAFT',
+        issueDate,
+        dueDate: proforma.dueDate,
+        notes: proforma.notes,
+        terms: proforma.terms,
+        poNumber: proforma.poNumber,
+        paymentTermsLabel: proforma.paymentTermsLabel,
+
+        sowId: proforma.sowId,
+        sowMilestoneId: proforma.sowMilestoneId,
+        projectId: proforma.projectId,
+        proformaInvoiceId: proforma.id,
+        createdById: actor.id,
+
+        items: {
+          create: proforma.items.map((item) => ({
+            description: item.description,
+            sacCode: item.sacCode,
+            quantity: item.quantity,
+            unitPrice: item.unitPrice,
+            amount: item.amount,
+            gstRate: item.gstRate,
+          })),
+        },
+      },
+    });
+
+    await audit(
+      {
+        actorId: actor.id,
+        actorEmail: actor.email,
+        actorRole: actor.role,
+        action: 'invoice.proforma_convert',
+        entity: 'invoice',
+        entityId: invoice.id,
+        summary: `Tax invoice ${invoice.number} raised from proforma ${proforma.number}`,
+        metadata: { proformaId: proforma.id, proformaNumber: proforma.number },
+      },
+      tx
+    );
+
+    return invoice;
+  });
+}
+
 export async function cancelInvoice(invoiceId: string, reason: string, actor: QuickInvoiceActor) {
   const invoice = await prisma.invoice.findUniqueOrThrow({ where: { id: invoiceId } });
 

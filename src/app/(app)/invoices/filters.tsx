@@ -16,6 +16,17 @@ const STATUS_TABS = [
   { value: 'OVERDUE', label: 'Overdue' },
 ];
 
+/**
+ * Three separate documents, not three states of one: a proforma asks for money
+ * and owes no tax, an invoice bills a sale, a credit note reverses one. They
+ * share a table and nothing else, so they are filtered apart rather than mixed.
+ */
+const KIND_TABS = [
+  { value: '', label: 'Invoices' },
+  { value: 'proforma', label: 'Proforma' },
+  { value: 'credit', label: 'Credit notes' },
+];
+
 /** Filters push to the URL so the server re-queries — state lives in the URL. */
 export function InvoiceFilters() {
   const router = useRouter();
@@ -24,6 +35,7 @@ export function InvoiceFilters() {
   const [query, setQuery] = useState(searchParams.get('q') ?? '');
 
   const status = searchParams.get('status') ?? '';
+  const kind = searchParams.get('kind') ?? '';
 
   const update = (key: string, value: string) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -42,7 +54,25 @@ export function InvoiceFilters() {
   }, [query]);
 
   return (
-    <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className="mb-4 flex flex-col gap-3">
+      <div className="flex flex-wrap gap-1 border-b pb-2">
+        {KIND_TABS.map((tab) => (
+          <button
+            key={tab.value}
+            onClick={() => update('kind', tab.value)}
+            className={cn(
+              'rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors',
+              kind === tab.value
+                ? 'bg-primary/10 text-primary'
+                : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+            )}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex flex-wrap gap-1">
         {STATUS_TABS.map((tab) => (
           <button
@@ -79,6 +109,7 @@ export function InvoiceFilters() {
             <X className="h-3 w-3" />
           </Button>
         )}
+      </div>
       </div>
     </div>
   );

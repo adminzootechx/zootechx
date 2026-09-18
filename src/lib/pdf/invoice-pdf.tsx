@@ -136,7 +136,7 @@ const TITLES = {
  * carrying the LUT endorsement instead. So this keys off the treatment rather
  * than off whether the tax happens to be zero.
  */
-function documentTitle(data: InvoicePdfData): string {
+export function documentTitle(data: InvoicePdfData): string {
   if (data.kind === 'TAX_INVOICE' && data.taxTreatment === 'EXEMPT') return 'BILL OF SUPPLY';
   return TITLES[data.kind];
 }

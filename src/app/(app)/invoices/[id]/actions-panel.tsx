@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Ban, IndianRupee, MoreHorizontal, RotateCcw, Send } from 'lucide-react';
+import { Ban, FileCheck, IndianRupee, MoreHorizontal, RotateCcw, Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -19,8 +19,7 @@ import { Switch } from '@/components/ui/misc';
 import { useToast } from '@/components/ui/toast';
 import { formatMoney } from '@/lib/billing/money';
 import {
-  approveAndSendAction, recordPaymentAction,
-  createCreditNoteAction, cancelInvoiceAction,
+  approveAndSendAction, cancelInvoiceAction, convertProformaAction, createCreditNoteAction, recordPaymentAction,
 } from '@/server/actions/billing';
 
 interface InvoiceSummary {
@@ -29,6 +28,8 @@ interface InvoiceSummary {
   status: string;
   isLocked: boolean;
   kind: string;
+  /// Set when a proforma has already been turned into a tax invoice.
+  convertedToNumber?: string | null;
   currency: 'INR' | 'USD';
   balanceDue: string;
   total: string;
@@ -68,6 +69,28 @@ export function InvoiceActions({
   const isDraft = invoice.status === 'DRAFT' || invoice.status === 'PENDING_APPROVAL';
   const isSettled = invoice.status === 'PAID' || invoice.status === 'CANCELLED';
   const isCreditNote = invoice.kind === 'CREDIT_NOTE';
+  const isProforma = invoice.kind === 'PROFORMA';
+
+  /**
+   * A proforma asked for money; once it arrives the sale is real and has to sit
+   * on a document in the tax series. The figures are copied rather than
+   * recalculated, so the client is billed what they agreed to.
+   */
+  const convert = () => {
+    startTransition(async () => {
+      const res = await convertProformaAction(invoice.id);
+      if (!res.ok || !res.data) {
+        toast({ title: 'Could not raise the tax invoice', description: res.error, variant: 'error' });
+        return;
+      }
+      toast({
+        title: `${res.data.number} created`,
+        description: 'Opened as a draft so you can check it before sending.',
+        variant: 'success',
+      });
+      router.push(`/invoices/${res.data.invoiceId}`);
+    });
+  };
 
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>, success: string, close: () => void) => {
     startTransition(async () => {
@@ -91,7 +114,14 @@ export function InvoiceActions({
         </Button>
       )}
 
-      {permissions.canRecordPayment && !isCreditNote && !isSettled && !isDraft && (
+      {permissions.canApprove && isProforma && !invoice.convertedToNumber && (
+        <Button onClick={() => convert()} disabled={pending}>
+          <FileCheck />
+          Raise tax invoice
+        </Button>
+      )}
+
+      {permissions.canRecordPayment && !isCreditNote && !isProforma && !isSettled && !isDraft && (
         <Button variant="outline" onClick={() => setPayOpen(true)}>
           <IndianRupee />
           Record payment

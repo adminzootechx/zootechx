@@ -20,6 +20,10 @@ export const quickInvoiceSchema = z.object({
   /// EXEMPT charges no GST and issues a Bill of Supply instead of a tax
   /// invoice, which is the correct document when no tax is levied.
   taxTreatment: z.enum(['AUTO', 'EXEMPT']).default('AUTO'),
+  /// A proforma is a request for payment, not a tax invoice: no GST is owed on
+  /// it, it is not revenue, and it is never chased as a receivable. The real
+  /// tax invoice is raised from it once the money arrives.
+  kind: z.enum(['TAX_INVOICE', 'PROFORMA']).default('TAX_INVOICE'),
   description: z.string().max(500).optional(),
   gstRate: z.coerce.number().min(0).max(100).optional(),
   discount: z.string().optional(),

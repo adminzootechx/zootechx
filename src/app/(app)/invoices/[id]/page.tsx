@@ -38,6 +38,8 @@ export default async function InvoiceDetailPage({
       project: { select: { id: true, name: true } },
       messages: { orderBy: { createdAt: 'desc' }, take: 6 },
       creditNotes: { select: { id: true, number: true, total: true, currency: true } },
+      convertedTo: { select: { id: true, number: true } },
+      proformaInvoice: { select: { id: true, number: true } },
     },
   });
 
@@ -69,10 +71,27 @@ export default async function InvoiceDetailPage({
               </Badge>
             )}
             {invoice.kind === 'CREDIT_NOTE' && <Badge variant="destructive">Credit note</Badge>}
+            {invoice.kind === 'PROFORMA' && <Badge variant="secondary">Proforma</Badge>}
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
             {invoice.clientName} · issued {formatDate(invoice.issueDate)} · due {formatDate(invoice.dueDate)}
           </p>
+          {invoice.convertedTo[0] && (
+            <p className="mt-1 text-sm text-muted-foreground">
+              Billed as{' '}
+              <Link href={`/invoices/${invoice.convertedTo[0].id}`} className="font-medium underline underline-offset-2">
+                {invoice.convertedTo[0].number}
+              </Link>
+            </p>
+          )}
+          {invoice.proformaInvoice && (
+            <p className="mt-1 text-sm text-muted-foreground">
+              Raised from proforma{' '}
+              <Link href={`/invoices/${invoice.proformaInvoice.id}`} className="font-medium underline underline-offset-2">
+                {invoice.proformaInvoice.number}
+              </Link>
+            </p>
+          )}
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -89,6 +108,7 @@ export default async function InvoiceDetailPage({
               status: invoice.status,
               isLocked: invoice.isLocked,
               kind: invoice.kind,
+              convertedToNumber: invoice.convertedTo[0]?.number ?? null,
               currency: invoice.currency,
               balanceDue: invoice.balanceDue.toString(),
               total: invoice.total.toString(),
@@ -122,7 +142,13 @@ export default async function InvoiceDetailPage({
                 </div>
                 <div className="sm:text-right">
                   <p className="text-xs uppercase tracking-wide text-muted-foreground">
-                    {invoice.kind === 'CREDIT_NOTE' ? 'Credit Note' : 'Tax Invoice'}
+                    {invoice.kind === 'CREDIT_NOTE'
+                      ? 'Credit Note'
+                      : invoice.kind === 'PROFORMA'
+                        ? 'Proforma Invoice'
+                        : invoice.taxTreatment === 'EXEMPT'
+                          ? 'Bill of Supply'
+                          : 'Tax Invoice'}
                   </p>
                   <p className="text-lg font-semibold">{invoice.number}</p>
                   <p className="text-xs text-muted-foreground">FY {invoice.fyLabel}</p>

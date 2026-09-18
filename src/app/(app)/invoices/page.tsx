@@ -39,7 +39,12 @@ export default async function InvoicesPage({
     ...(params.status && STATUSES.includes(params.status as InvoiceStatus)
       ? { status: params.status as InvoiceStatus }
       : {}),
-    ...(params.kind === 'credit' ? { kind: 'CREDIT_NOTE' } : { kind: 'TAX_INVOICE' }),
+    kind:
+      params.kind === 'credit'
+        ? 'CREDIT_NOTE'
+        : params.kind === 'proforma'
+          ? 'PROFORMA'
+          : 'TAX_INVOICE',
     ...(params.q
       ? {
           OR: [

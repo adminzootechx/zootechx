@@ -5,7 +5,7 @@ import { prisma } from '@/lib/db';
 import { requirePermission, requestContext, AuthorizationError } from '@/lib/session';
 import {
   createQuickInvoice, applyPayment, createCreditNote, cancelInvoice,
-  getCompanyProfile, type QuickInvoiceActor,
+  convertProformaToTaxInvoice, getCompanyProfile, type QuickInvoiceActor,
 } from '@/lib/billing/invoice-service';
 import { approveAndSendInvoice, generateInvoicePdf } from '@/lib/billing/dispatch';
 import { calculateTax, resolveTaxTreatment, type TaxTreatment } from '@/lib/billing/gst';
@@ -161,6 +161,7 @@ export async function createQuickInvoiceAction(
         description: parsed.data.description,
         gstRate: parsed.data.gstRate,
         taxTreatment: parsed.data.taxTreatment,
+        kind: parsed.data.kind,
         discount: parsed.data.discount,
         applyTds: parsed.data.applyTds,
         notes: parsed.data.notes,
@@ -258,6 +259,30 @@ export async function createCreditNoteAction(raw: unknown): Promise<ActionResult
 
     revalidatePath('/invoices');
     return { ok: true, data: { number: note.number } };
+  } catch (err) {
+    return toError(err);
+  }
+}
+
+/**
+ * Raise the tax invoice once a proforma has been paid.
+ *
+ * Needs `approve` rather than `create`: this puts a number into the tax series,
+ * which is the point at which the sale becomes reportable.
+ */
+export async function convertProformaAction(
+  proformaId: string
+): Promise<ActionResult<{ invoiceId: string; number: string }>> {
+  try {
+    const user = await requirePermission('invoice', 'approve');
+    const ctx = await requestContext();
+    const invoice = await convertProformaToTaxInvoice(proformaId, {
+      id: user.id, email: user.email, role: user.role, ...ctx,
+    });
+
+    revalidatePath('/invoices');
+    revalidatePath(`/invoices/${proformaId}`);
+    return { ok: true, data: { invoiceId: invoice.id, number: invoice.number } };
   } catch (err) {
     return toError(err);
   }

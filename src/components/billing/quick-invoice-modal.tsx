@@ -97,6 +97,7 @@ export function QuickInvoiceModal({
   // AUTO lets geography decide (CGST+SGST, IGST, or export). EXEMPT charges
   // nothing on this invoice alone and issues a Bill of Supply.
   const [taxTreatment, setTaxTreatment] = useState<'AUTO' | 'EXEMPT'>('AUTO');
+  const [kind, setKind] = useState<'TAX_INVOICE' | 'PROFORMA'>('TAX_INVOICE');
   const [description, setDescription] = useState('');
   // undefined = inherit the client's TDS setting; a boolean is an explicit
   // override for this invoice only.
@@ -193,6 +194,7 @@ export function QuickInvoiceModal({
         currency,
         basis,
         taxTreatment,
+        kind,
         description: description || undefined,
         applyTds,
       });
@@ -337,7 +339,34 @@ export function QuickInvoiceModal({
                 </div>
               </div>
 
-              {/* FIELD 3 — Tax */}
+              {/* FIELD 3 — Document */}
+              <div className="space-y-1.5">
+                <Label>Document</Label>
+                <div className="grid grid-cols-2 gap-1 rounded-lg border bg-muted/40 p-1">
+                  <TaxChoice
+                    active={kind === 'TAX_INVOICE'}
+                    onClick={() => setKind('TAX_INVOICE')}
+                    title="Invoice"
+                    note="Bills the sale"
+                  />
+                  <TaxChoice
+                    active={kind === 'PROFORMA'}
+                    onClick={() => setKind('PROFORMA')}
+                    title="Proforma"
+                    note="Asks for payment"
+                  />
+                </div>
+                {kind === 'PROFORMA' && (
+                  <p className="text-xs text-muted-foreground">
+                    A proforma asks for money before the sale is billed — for an advance, or
+                    for a client who needs a document to raise a purchase order. It carries no
+                    GST liability, is not counted as revenue and is never chased as overdue.
+                    Raise the tax invoice from it once you are paid.
+                  </p>
+                )}
+              </div>
+
+              {/* FIELD 4 — Tax */}
               <div className="space-y-1.5">
                 <Label>Tax</Label>
                 <div className="grid grid-cols-2 gap-1 rounded-lg border bg-muted/40 p-1">
@@ -345,13 +374,13 @@ export function QuickInvoiceModal({
                     active={taxTreatment === 'AUTO'}
                     onClick={() => setTaxTreatment('AUTO')}
                     title="With GST"
-                    note="Tax invoice"
+                    note={kind === 'PROFORMA' ? 'GST shown' : 'Tax invoice'}
                   />
                   <TaxChoice
                     active={taxTreatment === 'EXEMPT'}
                     onClick={() => setTaxTreatment('EXEMPT')}
                     title="Without GST"
-                    note="Bill of supply"
+                    note={kind === 'PROFORMA' ? 'No GST shown' : 'Bill of supply'}
                   />
                 </div>
                 {taxTreatment === 'EXEMPT' && (
@@ -494,7 +523,10 @@ export function QuickInvoiceModal({
             <DialogHeader>
               <DialogTitle>Approve &amp; send</DialogTitle>
               <DialogDescription>
-                {created.number} is ready. Sending locks it — corrections then need a credit note.
+                {created.number} is ready.{' '}
+                {kind === 'PROFORMA'
+                  ? 'A proforma is a request for payment, so it can be replaced if the figures change.'
+                  : 'Sending locks it — corrections then need a credit note.'}
               </DialogDescription>
             </DialogHeader>
 

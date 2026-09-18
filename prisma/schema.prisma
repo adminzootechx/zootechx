@@ -965,6 +965,13 @@ model Invoice {
   creditsInvoice   Invoice?  @relation("CreditNotes", fields: [creditsInvoiceId], references: [id], onDelete: SetNull)
   creditNotes      Invoice[] @relation("CreditNotes")
 
+  /// The proforma this tax invoice was raised from. A proforma asks for money;
+  /// the tax invoice records the sale once it arrives. Keeping the link means
+  /// the pair can be shown together and a proforma cannot be converted twice.
+  proformaInvoiceId String?
+  proformaInvoice   Invoice?  @relation("ProformaConversions", fields: [proformaInvoiceId], references: [id], onDelete: SetNull)
+  convertedTo       Invoice[] @relation("ProformaConversions")
+
   // ---- Dispatch & payment ----
   pdfKey       String?
   pdfGeneratedAt DateTime?
