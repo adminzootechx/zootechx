@@ -13,6 +13,7 @@ import { Progress } from '@/components/ui/misc';
 import { formatMoney } from '@/lib/billing/money';
 import { formatDate, formatDateTime } from '@/lib/utils';
 import { SowActions } from './sow-actions';
+import { sowParty } from '@/lib/sow/party';
 
 export const metadata: Metadata = { title: 'Proposal' };
 
@@ -23,7 +24,7 @@ export default async function SowDetail({ params }: { params: Promise<{ id: stri
   const sow = await prisma.sow.findFirst({
     where: { id, ...scopeFilter(user, 'sow') },
     include: {
-      client: { select: { id: true, name: true, email: true } },
+      lead: true, client: { select: { id: true, name: true, email: true } },
       milestones: { orderBy: { position: 'asc' } },
       signature: true,
       shareLinks: { orderBy: { createdAt: 'desc' } },
@@ -36,6 +37,8 @@ export default async function SowDetail({ params }: { params: Promise<{ id: stri
   });
 
   if (!sow) notFound();
+
+  const party = sowParty(sow);
 
   const activeLink = sow.shareLinks.find(
     (l) => !l.revokedAt && l.expiresAt > new Date()
@@ -67,9 +70,16 @@ export default async function SowDetail({ params }: { params: Promise<{ id: stri
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
             {sow.number} ·{' '}
-            <Link href={`/clients/${sow.client.id}`} className="hover:underline">
-              {sow.client.name}
-            </Link>
+            {party.href ? (
+              <Link href={party.href} className="hover:underline">
+                {party.name}
+              </Link>
+            ) : (
+              party.name
+            )}
+            {!party.isClient && (
+              <Badge variant="secondary" className="ml-1.5 align-middle">Lead</Badge>
+            )}
             {' · '}
             {formatMoney(sow.value.toString(), sow.currency)}
           </p>
@@ -94,7 +104,7 @@ export default async function SowDetail({ params }: { params: Promise<{ id: stri
         <SowActions
           sowId={sow.id}
           status={sow.status}
-          clientEmail={sow.client.email}
+          clientEmail={party.email}
           hasActiveLink={Boolean(activeLink)}
           permissions={{
             canSend: can(user, 'sow', 'send'),

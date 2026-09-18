@@ -13,6 +13,7 @@ import { parseSowText, type ParsedSection } from '@/lib/sow/parse';
 import { renderAndStoreSignedSow } from '@/lib/sow/render-signed';
 import { Prisma } from '@prisma/client';
 import type { ActionResult } from './billing';
+import { sowParty } from '@/lib/sow/party';
 
 /**
  * SOW lifecycle and e-signature.
@@ -76,6 +77,7 @@ export async function createSowAction(raw: unknown): Promise<ActionResult<{ id: 
         number: nextNumber(count),
         title: parsed.data.title,
         clientId: parsed.data.clientId,
+        leadId: parsed.data.leadId,
         scope: parsed.data.scope,
         deliverables: parsed.data.deliverables,
         assumptions: parsed.data.assumptions,
@@ -120,7 +122,7 @@ export async function shareSowAction(
 
     const sow = await prisma.sow.findUniqueOrThrow({
       where: { id: sowId },
-      include: { client: { select: { name: true, email: true } } },
+      include: { lead: true, client: { select: { name: true, email: true } } },
     });
 
     if (sow.status === 'SIGNED') {
@@ -136,7 +138,8 @@ export async function shareSowAction(
 
     const base = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000';
     const url = `${base}/sign/${token}`;
-    const to = options.email ?? sow.client.email;
+    const party = sowParty(sow);
+    const to = options.email ?? party.email;
 
     let emailed = false;
     let emailError: string | undefined;
@@ -146,7 +149,7 @@ export async function shareSowAction(
         to,
         subject: `Statement of Work ${sow.number} — ${sow.title}`,
         html: `
-          <p>Hi ${sow.client.name},</p>
+          <p>Hi ${party.name},</p>
           <p>Please review and sign the statement of work for <strong>${sow.title}</strong>.</p>
           <p><a href="${url}">Review and sign the SOW</a></p>
           <p style="color:#666;font-size:12px">This link expires on ${expiresAt.toLocaleDateString('en-IN')}.</p>`,
@@ -240,7 +243,7 @@ export async function resolveSowToken(token: string) {
     include: {
       sow: {
         include: {
-          client: { select: { name: true, legalName: true } },
+          lead: true, client: { select: { name: true, legalName: true } },
           milestones: { orderBy: { position: 'asc' } },
           signature: true,
         },
@@ -270,7 +273,7 @@ export async function resolveSowToken(token: string) {
     await notify({
       type: 'SOW_VIEWED',
       title: `${link.sow.number} was opened`,
-      body: `${link.sow.client.name} viewed the SOW.`,
+      body: `${sowParty(link.sow).name} viewed the SOW.`,
       linkUrl: `/sows/${link.sow.id}`,
       roles: ['SUPER_ADMIN', 'SUB_ADMIN'],
       alsoUserIds: link.sow.createdById ? [link.sow.createdById] : [],
@@ -293,7 +296,7 @@ export async function signSowAction(raw: unknown): Promise<ActionResult<{ number
 
     const link = await prisma.shareLink.findUnique({
       where: { token: parsed.data.token },
-      include: { sow: { include: { client: true } } },
+      include: { sow: { include: { client: true, lead: true } } },
     });
 
     if (!link?.sow || link.kind !== 'SOW') return { ok: false, error: 'This link is no longer valid.' };
@@ -328,9 +331,67 @@ export async function signSowAction(raw: unknown): Promise<ActionResult<{ number
         },
       });
 
+      /**
+       * A signature is what makes someone a client.
+       *
+       * Until this moment the proposal belonged to a lead and no client record
+       * existed — so the directory, the reports and the portal only ever
+       * contain companies that have actually agreed to something. Inside the
+       * transaction with the signature, because a client created against a
+       * signature that then failed to save would be a company nobody sold to.
+       */
+      let clientId = link.sow!.clientId;
+      const lead = link.sow!.lead;
+
+      if (!clientId && lead) {
+        const client =
+          // The lead may have been converted by hand in the meantime; reuse
+          // that client rather than creating a second one for the same company.
+          (lead.convertedClientId
+            ? await tx.client.findUnique({ where: { id: lead.convertedClientId } })
+            : null) ??
+          (await tx.client.create({
+            data: {
+              name: lead.company?.trim() || lead.name,
+              email: lead.email ?? '',
+              phone: lead.phone,
+              city: lead.city,
+              stateCode: lead.stateCode,
+              currency: lead.currency,
+              accountManagerId: lead.ownerId,
+              notes: lead.requirement,
+            },
+          }));
+
+        clientId = client.id;
+
+        await tx.lead.update({
+          where: { id: lead.id },
+          data: {
+            status: 'WON',
+            convertedClientId: client.id,
+            convertedAt: lead.convertedAt ?? new Date(),
+          },
+        });
+
+        await audit(
+          {
+            actorEmail: parsed.data.signerEmail,
+            action: 'lead.convert',
+            entity: 'lead',
+            entityId: lead.id,
+            summary: `${lead.company || lead.name} became a client by signing ${link.sow!.number}`,
+            metadata: { clientId: client.id, sowId: link.sow!.id },
+            ip,
+            userAgent,
+          },
+          tx
+        );
+      }
+
       const updated = await tx.sow.update({
         where: { id: link.sow!.id },
-        data: { status: 'SIGNED', signedAt: new Date() },
+        data: { status: 'SIGNED', signedAt: new Date(), clientId },
       });
 
       await audit(
@@ -358,7 +419,7 @@ export async function signSowAction(raw: unknown): Promise<ActionResult<{ number
       type: 'SOW_SIGNED',
       title: `${sow.number} signed`,
       body:
-        `${parsed.data.signerName} signed on behalf of ${link.sow.client.name}.` +
+        `${parsed.data.signerName} signed on behalf of ${sowParty(link.sow).name}.` +
         (signedPdfKey ? ' The signed PDF is ready.' : ' The signed PDF could not be rendered — regenerate it from the proposal.'),
       linkUrl: `/sows/${sow.id}`,
       roles: ['SUPER_ADMIN', 'SUB_ADMIN'],
@@ -386,7 +447,9 @@ export async function previewSowTextAction(text: string) {
  * can be re-parsed later, and rendered into the house template on demand.
  */
 export async function createSowFromTextAction(input: {
-  clientId: string;
+  /** Exactly one of these. A proposal for a lead becomes one for a client on signature. */
+  clientId?: string;
+  leadId?: string;
   title?: string;
   text: string;
   value?: string;
@@ -394,6 +457,11 @@ export async function createSowFromTextAction(input: {
 }): Promise<ActionResult<{ id: string; number: string; sections: number }>> {
   try {
     const user = await requirePermission('sow', 'create');
+
+    if (Boolean(input.clientId) === Boolean(input.leadId)) {
+      return { ok: false, error: 'Choose one lead or one client for this proposal.' };
+    }
+
     const parsed = parseSowText(input.text);
 
     if (parsed.sections.length === 0) {
@@ -417,6 +485,7 @@ export async function createSowFromTextAction(input: {
         number: nextNumber(count),
         title,
         clientId: input.clientId,
+        leadId: input.leadId,
         scope,
         sections: parsed.sections as unknown as Prisma.InputJsonValue,
         sourceText: input.text,

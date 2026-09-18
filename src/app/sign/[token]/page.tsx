@@ -5,6 +5,7 @@ import type { ParsedSection } from '@/lib/sow/parse';
 import { formatMoney } from '@/lib/billing/money';
 import { formatDate, formatDateTime } from '@/lib/utils';
 import { SignForm } from './sign-form';
+import { sowParty } from '@/lib/sow/party';
 
 export const metadata: Metadata = { title: 'Review & sign', robots: { index: false } };
 
@@ -64,7 +65,7 @@ export default async function SignPage({ params }: { params: Promise<{ token: st
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold">Statement of Work</p>
             <p className="truncate text-xs text-muted-foreground">
-              {sow.number} · {sow.client.legalName || sow.client.name}
+              {sow.number} · {sowParty(sow).legalName}
             </p>
           </div>
         </div>

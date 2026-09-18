@@ -481,6 +481,8 @@ model Lead {
   campaign   Campaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
   externalId String? // e.g. Meta Lead Ads leadgen_id — used for idempotent sync
 
+  sows Sow[]
+
   convertedClientId String?  @unique
   convertedClient   Client?  @relation("LeadConversion", fields: [convertedClientId], references: [id], onDelete: SetNull)
   convertedAt       DateTime?
@@ -625,8 +627,15 @@ model Sow {
   id       String    @id @default(cuid())
   number   String    @unique
   title    String
-  clientId String
-  client   Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  /// A proposal is written for whoever might sign it, and until they do that is
+  /// a lead, not a client. Signing creates the client and fills clientId in;
+  /// before that only leadId is set. Exactly one of the two always is, which a
+  /// database CHECK enforces because Prisma cannot express it.
+  clientId String?
+  client   Client?   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  leadId   String?
+  lead     Lead?     @relation(fields: [leadId], references: [id], onDelete: SetNull)
 
   status    SowStatus @default(DRAFT)
   scope     String // markdown

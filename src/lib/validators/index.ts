@@ -133,7 +133,10 @@ export const followUpSchema = z.object({
 
 export const sowSchema = z.object({
   title: z.string().min(3).max(200),
-  clientId: z.string({ required_error: 'Client is required' }).min(1, 'Client is required'),
+  /// A proposal is written for whoever might sign it, and until they do that is
+  /// a lead. Exactly one of these is set; signing fills in the other.
+  clientId: z.string().optional(),
+  leadId: z.string().optional(),
   scope: z.string().min(10, 'Describe the scope'),
   deliverables: z.string().optional(),
   assumptions: z.string().optional(),
@@ -144,6 +147,9 @@ export const sowSchema = z.object({
   value: amountString,
   startDate: z.string().optional(),
   endDate: z.string().optional(),
+}).refine((v) => Boolean(v.clientId) !== Boolean(v.leadId), {
+  message: 'Choose one lead or one client',
+  path: ['clientId'],
 });
 
 /** Letters only, single-spaced, lowercased — so "P. Sharma " matches "p sharma". */

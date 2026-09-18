@@ -9,7 +9,7 @@ import { Input, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+  Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import { useToast } from '@/components/ui/toast';
 import { formatMoney } from '@/lib/billing/money';
@@ -46,13 +46,22 @@ WhatsApp Product Catalogue Bot + Lead Management CRM ₹65,000 + GST
 WordPress Website Chatbot ₹20,000 + GST
 Total Development Cost ₹85,000 + GST`;
 
-export function PasteProposalForm({ clients }: { clients: Array<{ id: string; name: string }> }) {
+export function PasteProposalForm({
+  clients,
+  leads,
+  fromLeadId,
+}: {
+  clients: Array<{ id: string; name: string }>;
+  leads: Array<{ id: string; name: string; company: string | null }>;
+  /** Set when you came here from a lead, so it is already chosen. */
+  fromLeadId?: string;
+}) {
   const router = useRouter();
   const { toast } = useToast();
   const [pending, startTransition] = useTransition();
 
   const [text, setText] = useState('');
-  const [clientId, setClientId] = useState('');
+  const [party, setParty] = useState(fromLeadId ? `lead:${fromLeadId}` : '');
   const [title, setTitle] = useState('');
   const [currency, setCurrency] = useState<'INR' | 'USD'>('INR');
   const [parsed, setParsed] = useState<Parsed | null>(null);
@@ -73,7 +82,8 @@ export function PasteProposalForm({ clients }: { clients: Array<{ id: string; na
   const save = () => {
     startTransition(async () => {
       const res = await createSowFromTextAction({
-        clientId,
+        clientId: party.startsWith('client:') ? party.slice(7) : undefined,
+        leadId: party.startsWith('lead:') ? party.slice(5) : undefined,
         title: title || undefined,
         text,
         value: parsed?.detectedValue ?? undefined,
@@ -92,7 +102,7 @@ export function PasteProposalForm({ clients }: { clients: Array<{ id: string; na
     });
   };
 
-  const ready = Boolean(clientId && parsed && parsed.sections.length > 0);
+  const ready = Boolean(party && parsed && parsed.sections.length > 0);
 
   return (
     <div className="grid gap-5 lg:grid-cols-2">
@@ -107,15 +117,35 @@ export function PasteProposalForm({ clients }: { clients: Array<{ id: string; na
         <CardContent className="space-y-3 pt-0">
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label>Client</Label>
-              <Select value={clientId} onValueChange={setClientId}>
-                <SelectTrigger><SelectValue placeholder="Choose a client" /></SelectTrigger>
+              <Label>For</Label>
+              <Select value={party} onValueChange={setParty}>
+                <SelectTrigger><SelectValue placeholder="Choose a lead or client" /></SelectTrigger>
                 <SelectContent>
-                  {clients.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
-                  ))}
+                  {leads.length > 0 && (
+                    <SelectGroup>
+                      <SelectLabel>Leads</SelectLabel>
+                      {leads.map((l) => (
+                        <SelectItem key={l.id} value={`lead:${l.id}`}>
+                          {l.company?.trim() || l.name}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  )}
+                  {clients.length > 0 && (
+                    <SelectGroup>
+                      <SelectLabel>Clients</SelectLabel>
+                      {clients.map((c) => (
+                        <SelectItem key={c.id} value={`client:${c.id}`}>{c.name}</SelectItem>
+                      ))}
+                    </SelectGroup>
+                  )}
                 </SelectContent>
               </Select>
+              {party.startsWith('lead:') && (
+                <p className="text-xs text-muted-foreground">
+                  They become a client when they sign this.
+                </p>
+              )}
             </div>
             <div className="space-y-1.5">
               <Label>Currency</Label>
@@ -226,7 +256,7 @@ export function PasteProposalForm({ clients }: { clients: Array<{ id: string; na
               <Button onClick={save} loading={pending} disabled={!ready} className="w-full">
                 Create proposal
               </Button>
-              {!clientId && (
+              {!party && (
                 <p className="text-center text-xs text-muted-foreground">Choose a client first.</p>
               )}
             </>

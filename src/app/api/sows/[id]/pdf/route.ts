@@ -6,6 +6,7 @@ import { renderSowPdf } from '@/lib/pdf/sow-pdf';
 import { getCompanyProfile } from '@/lib/billing/invoice-service';
 import { sowSections } from '@/lib/sow/render-signed';
 import { getStorageProvider } from '@/lib/integrations/storage';
+import { sowParty } from '@/lib/sow/party';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,19 +23,20 @@ export async function GET(
   const { id } = await params;
   const sow = await prisma.sow.findFirst({
     where: { id, ...scopeFilter(user, 'sow') },
-    include: { client: true, signature: true, createdBy: { select: { name: true } } },
+    include: { client: true, lead: true, signature: true, createdBy: { select: { name: true } } },
   });
   if (!sow) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
   const company = await getCompanyProfile();
 
   const sections = sowSections(sow);
+  const party = sowParty(sow);
 
   const buffer = await renderSowPdf({
     number: sow.number,
     title: sow.title,
-    clientName: sow.client.name,
-    clientLegalName: sow.client.legalName,
+    clientName: party.name,
+    clientLegalName: party.legalName,
     currency: sow.currency,
     value: sow.value.toString(),
     issueDate: sow.createdAt,

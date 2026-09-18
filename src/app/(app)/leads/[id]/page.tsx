@@ -79,6 +79,7 @@ export default async function LeadDetail({ params }: { params: Promise<{ id: str
           permissions={{
             canUpdate: can(user, 'lead', 'update'),
             canConvert: can(user, 'client', 'create'),
+            canWriteProposal: can(user, 'sow', 'create'),
             canFollowUp: can(user, 'followup', 'create'),
           }}
         />

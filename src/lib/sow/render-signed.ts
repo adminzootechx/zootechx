@@ -2,6 +2,7 @@ import { prisma } from '@/lib/db';
 import { getStorageProvider } from '@/lib/integrations/storage';
 import { getCompanyProfile } from '@/lib/billing/invoice-service';
 import type { ParsedSection } from './parse';
+import { sowParty } from '@/lib/sow/party';
 
 /**
  * Build the sections a proposal should render as.
@@ -52,7 +53,7 @@ export async function renderAndStoreSignedSow(sowId: string): Promise<string | n
   try {
     const sow = await prisma.sow.findUniqueOrThrow({
       where: { id: sowId },
-      include: { client: true, signature: true, createdBy: { select: { name: true } } },
+      include: { client: true, lead: true, signature: true, createdBy: { select: { name: true } } },
     });
     const company = await getCompanyProfile();
     const { renderSowPdf } = await import('@/lib/pdf/sow-pdf');
@@ -60,8 +61,8 @@ export async function renderAndStoreSignedSow(sowId: string): Promise<string | n
     const buffer = await renderSowPdf({
       number: sow.number,
       title: sow.title,
-      clientName: sow.client.name,
-      clientLegalName: sow.client.legalName,
+      clientName: sowParty(sow).name,
+      clientLegalName: sowParty(sow).legalName,
       currency: sow.currency,
       value: sow.value.toString(),
       issueDate: sow.createdAt,

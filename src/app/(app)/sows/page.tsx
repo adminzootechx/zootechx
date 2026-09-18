@@ -17,6 +17,7 @@ import { Plus } from 'lucide-react';
 import Link2 from 'next/link';
 import { formatMoney } from '@/lib/billing/money';
 import { formatDate, paginate, pageCount } from '@/lib/utils';
+import { sowParty } from '@/lib/sow/party';
 
 export const metadata: Metadata = { title: 'Proposals' };
 
@@ -37,7 +38,7 @@ export default async function SowsPage({
       skip,
       take,
       include: {
-        client: { select: { name: true } },
+        lead: true, client: { select: { name: true } },
         signature: { select: { signerName: true, signedAt: true } },
         _count: { select: { shareLinks: { where: { revokedAt: null } } } },
       },
@@ -93,7 +94,7 @@ export default async function SowsPage({
                         {sow.title}
                       </TableCell>
                       <TableCell data-label="Client" className="text-muted-foreground">
-                        {sow.client.name}
+                        {sowParty(sow).name}
                       </TableCell>
                       <TableCell data-label="Value" className="text-right font-medium tabular">
                         {formatMoney(sow.value.toString(), sow.currency)}

@@ -2,7 +2,8 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowRightLeft, CalendarPlus, Check } from 'lucide-react';
+import Link from 'next/link';
+import { ArrowRightLeft, CalendarPlus, Check, FileText } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -28,7 +29,12 @@ export function LeadActions({
 }: {
   lead: { id: string; status: string; ownerId: string | null; converted: boolean };
   owners: Array<{ id: string; name: string }>;
-  permissions: { canUpdate: boolean; canConvert: boolean; canFollowUp: boolean };
+  permissions: {
+    canUpdate: boolean;
+    canConvert: boolean;
+    canFollowUp: boolean;
+    canWriteProposal: boolean;
+  };
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -129,10 +135,25 @@ export function LeadActions({
         </Button>
       )}
 
+      {permissions.canWriteProposal && !lead.converted && (
+        <Button asChild>
+          <Link href={`/sows/new?lead=${lead.id}`}>
+            <FileText />
+            Write proposal
+          </Link>
+        </Button>
+      )}
+
+      {/*
+        Signing a proposal is what makes someone a client, so this is the
+        exception rather than the route: work won on a handshake, or a client
+        migrated from before. It stays available because refusing to record a
+        real client would be worse than the inconsistency.
+      */}
       {permissions.canConvert && !lead.converted && (
-        <Button onClick={convert} loading={pending}>
+        <Button variant="outline" onClick={convert} loading={pending}>
           <ArrowRightLeft />
-          Convert to client
+          Convert without a proposal
         </Button>
       )}
 

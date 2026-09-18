@@ -17,7 +17,8 @@ export function SowActions({
 }: {
   sowId: string;
   status: string;
-  clientEmail: string;
+  /** Null when the proposal is addressed to a lead with no email on file. */
+  clientEmail: string | null;
   hasActiveLink: boolean;
   permissions: { canSend: boolean; canUpdate: boolean };
 }) {
@@ -26,7 +27,7 @@ export function SowActions({
   const [pending, startTransition] = useTransition();
 
   const [shareOpen, setShareOpen] = useState(false);
-  const [email, setEmail] = useState(clientEmail);
+  const [email, setEmail] = useState(clientEmail ?? '');
   const [expiryDays, setExpiryDays] = useState('30');
   const [generated, setGenerated] = useState<string | null>(null);
 

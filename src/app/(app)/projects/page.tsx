@@ -84,10 +84,17 @@ export default async function ProjectsPage({
             <NewProjectDialog
               clients={clients}
               leads={leads}
-              sows={sows.map((s) => ({
-                id: s.id, number: s.number, title: s.title,
-                clientId: s.clientId, milestoneCount: s._count.milestones,
-              }))}
+              // Delivery starts from a signed proposal, and signing is what
+              // creates the client — so one without a client has not been
+              // signed and cannot begin a project.
+              sows={sows.flatMap((s) =>
+                s.clientId
+                  ? [{
+                      id: s.id, number: s.number, title: s.title,
+                      clientId: s.clientId, milestoneCount: s._count.milestones,
+                    }]
+                  : []
+              )}
               autoOpen={params.new === '1'}
               fromSowId={params.sow}
             />
