@@ -79,13 +79,29 @@ function setVar(contents: string, key: string, value: string): string {
   return pattern.test(contents) ? contents.replace(pattern, line) : `${contents.trimEnd()}\n${line}\n`;
 }
 
-async function main(): Promise<void> {
-  if (!stdin.isTTY) {
-    console.error('\n✖ Run this in a terminal. It asks for a password.\n');
-    process.exitCode = 1;
-    return;
-  }
+/**
+ * Neon's copy button gives different shapes depending on which tab is open:
+ * a bare URL, a `psql '...'` command, or a `DATABASE_URL=...` line. Pull the
+ * URL out of whichever arrived rather than making the shape the user's problem.
+ */
+function extractUrl(raw: string): string {
+  const match = raw.match(/postgres(?:ql)?:\/\/[^\s'"`]+/);
+  return match ? match[0] : raw.trim();
+}
 
+/**
+ * A terminal asks; a pipe reads. `pbpaste | npm run connect:neon` keeps the
+ * string off the screen, out of shell history and out of the process list,
+ * which is the same guarantee the prompt gives without the prompt.
+ */
+async function readConnectionString(label: string): Promise<string> {
+  if (stdin.isTTY) return extractUrl(await hidden(label));
+  const chunks: Buffer[] = [];
+  for await (const chunk of stdin) chunks.push(chunk as Buffer);
+  return extractUrl(Buffer.concat(chunks).toString('utf8'));
+}
+
+async function main(): Promise<void> {
   if (!fs.existsSync(ENV_FILE)) {
     console.error('\n✖ No .env file. Copy .env.example to .env first.\n');
     process.exitCode = 1;
@@ -96,10 +112,11 @@ async function main(): Promise<void> {
     '\nNeon connection\n\n' +
       '  In the Neon dashboard: Connect → Postgres database → Show password →\n' +
       '  Copy snippet, with Connection pooling ON.\n\n' +
-      '  Nothing you paste is printed back or written to your shell history.\n'
+      '  Nothing you paste is printed back or written to your shell history.\n' +
+      '  Copied it already? Ctrl-C and run:  pbpaste | npm run connect:neon\n'
   );
 
-  const pasted = await hidden('Pooled connection string: ');
+  const pasted = await readConnectionString('Pooled connection string: ');
 
   let pooled: string;
   try {
@@ -148,7 +165,15 @@ async function main(): Promise<void> {
         '  documents — but your project may name it differently. Go back to the\n' +
         '  dashboard, turn Connection pooling OFF, and copy that string.\n'
     );
-    const pastedDirect = await hidden('  Direct connection string: ');
+    if (!stdin.isTTY) {
+      console.error(
+        '✖ Nothing was written to .env. Re-run in a terminal to be asked for the\n' +
+          '  direct string, or copy it and pipe it in the same way.\n'
+      );
+      process.exitCode = 1;
+      return;
+    }
+    const pastedDirect = await readConnectionString('  Direct connection string: ');
     try {
       direct = tidy(pastedDirect);
     } catch {

@@ -24,7 +24,8 @@
     "db:studio": "prisma studio",
     "db:reset": "prisma migrate reset --force",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "vercel:env": "bash scripts/vercel-env.sh"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
