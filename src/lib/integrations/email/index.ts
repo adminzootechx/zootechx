@@ -1,7 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import type { EmailMessage, EmailProvider, SendResult } from '../types';
 
-/** Writes to the server log and always succeeds — the default in development. */
+/**
+ * Writes to the server log instead of sending. The default in development,
+ * where succeeding is what you want — a fresh checkout can raise an invoice
+ * and watch the whole flow without an account anywhere.
+ *
+ * In production it refuses instead. Reporting a proposal as delivered when
+ * nothing left the building is the worst failure this app can have: the
+ * client never received it, and the one person who could notice has been
+ * told it is done. A dead-lettered message with a reason is recoverable;
+ * a false 'Sent' is only discovered by asking the client.
+ */
 class MockEmailProvider implements EmailProvider {
   readonly name = 'mock';
 
@@ -11,6 +21,20 @@ class MockEmailProvider implements EmailProvider {
       `[email:mock] → ${message.to} | ${message.subject} | ` +
         `${message.attachments?.length ?? 0} attachment(s) | id=${id}`
     );
+
+    if (process.env.NODE_ENV === 'production') {
+      return {
+        providerMessageId: '',
+        provider: this.name,
+        accepted: false,
+        permanent: true,
+        error:
+          'No email provider is configured (EMAIL_PROVIDER=mock), so nothing ' +
+          'was delivered. Set EMAIL_PROVIDER to sendgrid or smtp with its ' +
+          'credentials, then send this again.',
+      };
+    }
+
     return { providerMessageId: id, provider: this.name, accepted: true };
   }
 }

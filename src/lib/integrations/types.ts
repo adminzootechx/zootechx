@@ -81,6 +81,12 @@ export interface SendResult {
   provider: string;
   /** False means the caller should schedule a retry. */
   accepted: boolean;
+  /**
+   * The message will never be accepted, however many times it is tried — the
+   * deployment is misconfigured rather than the network being unlucky. Retry
+   * backoff only delays the moment someone finds out, so these fail at once.
+   */
+  permanent?: boolean;
   error?: string;
 }
 

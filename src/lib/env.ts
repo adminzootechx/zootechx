@@ -150,19 +150,47 @@ export function inspectEnv(env: Record<string, string | undefined> = process.env
     ],
     [
       'EMAIL_PROVIDER',
-      'EMAIL_PROVIDER is mock. Invoices, proposals and reminders are written to ' +
-        'the server log and recorded as sent — no client receives anything.',
+      'EMAIL_PROVIDER is mock. In production the mock refuses rather than ' +
+        'pretending, so invoices and proposals will fail to send with a reason ' +
+        'attached — nothing reaches a client until this is set to sendgrid or smtp.',
     ],
     [
       'WHATSAPP_PROVIDER',
-      'WHATSAPP_PROVIDER is mock. Same as email: recorded as sent, delivered ' +
-        'nowhere. Note the real provider also needs Meta-approved templates, ' +
-        'which take days to be reviewed.',
+      'WHATSAPP_PROVIDER is mock, so WhatsApp sends fail the same way. Note the ' +
+        'real provider also needs Meta-approved templates, which take days to ' +
+        'be reviewed.',
     ],
   ];
 
   for (const [variable, message] of mocked) {
     if ((env[variable] ?? 'mock').toLowerCase() === 'mock') warnings.push(message);
+  }
+
+  /**
+   * A provider named without its credentials is the trap: getEmailProvider()
+   * hands back the mock, so the deployment reads as configured and every send
+   * is recorded against a provider that was never reachable.
+   */
+  const email = (env.EMAIL_PROVIDER ?? 'mock').toLowerCase();
+  if (email === 'sendgrid' && !env.SENDGRID_API_KEY) {
+    errors.push('EMAIL_PROVIDER is sendgrid but SENDGRID_API_KEY is not set.');
+  }
+  if (email === 'smtp' && !env.SMTP_HOST) {
+    errors.push('EMAIL_PROVIDER is smtp but SMTP_HOST is not set.');
+  }
+  if (email !== 'mock' && !env.EMAIL_FROM) {
+    errors.push(
+      'EMAIL_FROM is not set, so outgoing mail has no sender address. It must ' +
+        'also be an address the provider has verified, or everything is rejected.'
+    );
+  }
+
+  const whatsapp = (env.WHATSAPP_PROVIDER ?? 'mock').toLowerCase();
+  if (whatsapp === 'meta' && !(env.WHATSAPP_ACCESS_TOKEN && env.WHATSAPP_PHONE_NUMBER_ID)) {
+    errors.push(
+      'WHATSAPP_PROVIDER is meta but WHATSAPP_ACCESS_TOKEN or ' +
+        'WHATSAPP_PHONE_NUMBER_ID is missing.'
+    );
   }
 
   return { errors, warnings };

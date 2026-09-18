@@ -87,7 +87,12 @@ export async function deliverMessage(messageId: string): Promise<boolean> {
   });
 
   try {
-    let result: { accepted: boolean; providerMessageId: string; error?: string };
+    let result: {
+      accepted: boolean;
+      providerMessageId: string;
+      permanent?: boolean;
+      error?: string;
+    };
 
     if (message.channel === 'EMAIL') {
       const storage = getStorageProvider();
@@ -138,7 +143,19 @@ export async function deliverMessage(messageId: string): Promise<boolean> {
       return true;
     }
 
-    await scheduleRetry(messageId, message.attempts + 1, message.maxAttempts, result.error ?? 'Provider rejected the message');
+    const error = result.error ?? 'Provider rejected the message';
+
+    // Backing off six times against a missing API key just delays the moment
+    // someone notices nothing was delivered.
+    if (result.permanent) {
+      await prisma.outboundMessage.update({
+        where: { id: messageId },
+        data: { status: 'DEAD_LETTER', lastError: error, nextAttemptAt: null },
+      });
+      return false;
+    }
+
+    await scheduleRetry(messageId, message.attempts + 1, message.maxAttempts, error);
     return false;
   } catch (err) {
     await scheduleRetry(messageId, message.attempts + 1, message.maxAttempts, (err as Error).message);

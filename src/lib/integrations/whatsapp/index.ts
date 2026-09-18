@@ -23,6 +23,21 @@ class MockWhatsAppProvider implements WhatsAppProvider {
         `params=[${message.bodyParams.join(' | ')}]` +
         (message.documentUrl ? ` | doc=${message.documentFilename}` : '')
     );
+    // Same reasoning as the email mock: in production, reporting a delivery
+    // that did not happen is worse than refusing the send.
+    if (process.env.NODE_ENV === 'production') {
+      return {
+        providerMessageId: '',
+        provider: this.name,
+        accepted: false,
+        permanent: true,
+        error:
+          'No WhatsApp provider is configured (WHATSAPP_PROVIDER=mock), so ' +
+          'nothing was delivered. Set WHATSAPP_PROVIDER=meta with its ' +
+          'credentials and an approved template, then send this again.',
+      };
+    }
+
     return { providerMessageId: id, provider: this.name, accepted: true };
   }
 }

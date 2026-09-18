@@ -21,7 +21,14 @@ const good = {
   S3_ACCESS_KEY_ID: 'AKIAEXAMPLEONLY',
   PAYMENTS_PROVIDER: 'razorpay',
   EMAIL_PROVIDER: 'sendgrid',
+  // Same point as S3_ACCESS_KEY_ID above: getEmailProvider() returns the mock
+  // without these, so the deployment reads as configured while every send is
+  // recorded against a provider that was never reachable.
+  SENDGRID_API_KEY: 'EXAMPLE-ONLY-not-a-real-key',
+  EMAIL_FROM: 'billing@crm.zootechx.com',
   WHATSAPP_PROVIDER: 'meta',
+  WHATSAPP_ACCESS_TOKEN: 'EXAMPLE-ONLY-not-a-real-token',
+  WHATSAPP_PHONE_NUMBER_ID: '000000000000000',
 };
 
 const errorsFor = (overrides: Record<string, string | undefined>) =>
@@ -68,7 +75,7 @@ describe('environment check', () => {
   it('warns rather than blocks when a provider is still a mock', () => {
     const { errors, warnings } = inspectEnv({ ...good, EMAIL_PROVIDER: 'mock' });
     expect(errors).toEqual([]);
-    expect(warnings.join(' ')).toContain('no client receives anything');
+    expect(warnings.join(' ')).toContain('nothing reaches a client');
   });
 
   it('warns that scheduled work is silently off without a cron secret', () => {
