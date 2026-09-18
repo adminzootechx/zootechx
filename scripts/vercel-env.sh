@@ -32,6 +32,20 @@ VARS=(
   "CRON_SECRET:sensitive"
 )
 
+# Present only once email is configured with `npm run setup:email`. Absent is
+# not a failure — a deployment without a mailer is a normal state, and the app
+# refuses to send rather than pretending, so nothing is lost silently.
+OPTIONAL=(
+  "EMAIL_PROVIDER:no-sensitive"
+  "SMTP_HOST:no-sensitive"
+  "SMTP_PORT:no-sensitive"
+  "SMTP_USER:sensitive"
+  "SMTP_PASSWORD:sensitive"
+  "SENDGRID_API_KEY:sensitive"
+  "EMAIL_FROM:no-sensitive"
+  "EMAIL_FROM_NAME:no-sensitive"
+)
+
 read_env() {
   local line val
   line=$(grep -m1 "^$1=" .env) || return 1
@@ -73,6 +87,13 @@ for entry in "${VARS[@]}"; do
 done
 push "NEXT_PUBLIC_APP_URL" "no-sensitive" "$APP_URL" || failed=$((failed + 1))
 push "STORAGE_PROVIDER" "no-sensitive" "$STORAGE" || failed=$((failed + 1))
+
+for entry in "${OPTIONAL[@]}"; do
+  key="${entry%%:*}"
+  value="$(read_env "$key" || true)"
+  [ -z "$value" ] && continue
+  push "$key" "${entry##*:}" "$value" || failed=$((failed + 1))
+done
 
 echo ""
 if [ $failed -eq 0 ]; then
