@@ -142,6 +142,21 @@ describe('environment check', () => {
         .toContain('WHATSAPP_ACCESS_TOKEN');
     });
 
+    /**
+     * A variable created with an empty value is unset in every sense that
+     * matters, but `??` keeps the empty string, which then reads as "some
+     * provider other than mock". Production had exactly this, and it is what
+     * made a check fire that should not have.
+     */
+    it('treats an empty value as unset, not as a named provider', () => {
+      expect(errorsFor({ EMAIL_PROVIDER: '' })).toEqual([]);
+      expect(warningsFor({ EMAIL_PROVIDER: '' })).toContain('EMAIL_PROVIDER is mock');
+      expect(warningsFor({ WHATSAPP_PROVIDER: '' })).toContain('WHATSAPP_PROVIDER is mock');
+      expect(warningsFor({ STORAGE_PROVIDER: '' })).toContain('EROFS');
+      // And an empty sender is not a configured one either.
+      expect(warningsFor({ EMAIL_PROVIDER: 'smtp', EMAIL_FROM: '' })).toContain('EMAIL_FROM');
+    });
+
     it('is quiet once blob is properly linked', () => {
       expect(
         warningsFor({ STORAGE_PROVIDER: 'blob', BLOB_READ_WRITE_TOKEN: 'EXAMPLE-ONLY-token' })

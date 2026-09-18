@@ -120,7 +120,7 @@ export function normalisePhone(phone: string, defaultCountryCode = '91'): string
 }
 
 export function getWhatsAppProvider(): WhatsAppProvider {
-  switch ((process.env.WHATSAPP_PROVIDER ?? 'mock').toLowerCase()) {
+  switch ((process.env.WHATSAPP_PROVIDER || 'mock').toLowerCase()) {
     case 'meta':
       return process.env.WHATSAPP_ACCESS_TOKEN
         ? new MetaCloudProvider()

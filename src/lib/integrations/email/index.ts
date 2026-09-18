@@ -145,7 +145,10 @@ class SmtpProvider implements EmailProvider {
 }
 
 export function getEmailProvider(): EmailProvider {
-  switch ((process.env.EMAIL_PROVIDER ?? 'mock').toLowerCase()) {
+  // `||`, not `??`: a variable created with an empty value is unset in every
+  // sense that matters here, and `??` keeps the empty string — which reads as
+  // "some provider other than mock" and is how a wrong branch was taken.
+  switch ((process.env.EMAIL_PROVIDER || 'mock').toLowerCase()) {
     case 'sendgrid':
       return process.env.SENDGRID_API_KEY ? new SendGridProvider() : new MockEmailProvider();
     case 'smtp':

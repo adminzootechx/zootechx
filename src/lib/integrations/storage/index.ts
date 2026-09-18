@@ -180,7 +180,7 @@ class VercelBlobStorageProvider implements StorageProvider {
 }
 
 export function getStorageProvider(): StorageProvider {
-  const provider = (process.env.STORAGE_PROVIDER ?? 'local').toLowerCase();
+  const provider = (process.env.STORAGE_PROVIDER || 'local').toLowerCase();
   if ((provider === 's3' || provider === 'r2') && process.env.S3_ACCESS_KEY_ID) {
     return new S3StorageProvider();
   }

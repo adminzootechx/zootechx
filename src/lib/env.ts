@@ -118,7 +118,7 @@ export function inspectEnv(env: Record<string, string | undefined> = process.env
     );
   }
 
-  const storage = (env.STORAGE_PROVIDER ?? 'local').toLowerCase();
+  const storage = (env.STORAGE_PROVIDER || 'local').toLowerCase();
   if (storage === 'local') {
     warnings.push(
       'STORAGE_PROVIDER is local. Invoice and contract PDFs are written to the ' +
@@ -165,7 +165,7 @@ export function inspectEnv(env: Record<string, string | undefined> = process.env
   ];
 
   for (const [variable, message] of mocked) {
-    if ((env[variable] ?? 'mock').toLowerCase() === 'mock') warnings.push(message);
+    if ((env[variable] || 'mock').toLowerCase() === 'mock') warnings.push(message);
   }
 
   /**
@@ -179,7 +179,7 @@ export function inspectEnv(env: Record<string, string | undefined> = process.env
    * feature nobody is using yet. The send path is where this has to be caught,
    * and it is: the mocks refuse in production and say which variable to set.
    */
-  const email = (env.EMAIL_PROVIDER ?? 'mock').toLowerCase();
+  const email = (env.EMAIL_PROVIDER || 'mock').toLowerCase();
   if (email === 'sendgrid' && !env.SENDGRID_API_KEY) {
     warnings.push(
       'EMAIL_PROVIDER is sendgrid but SENDGRID_API_KEY is not set, so email ' +
@@ -199,7 +199,7 @@ export function inspectEnv(env: Record<string, string | undefined> = process.env
     );
   }
 
-  const whatsapp = (env.WHATSAPP_PROVIDER ?? 'mock').toLowerCase();
+  const whatsapp = (env.WHATSAPP_PROVIDER || 'mock').toLowerCase();
   if (whatsapp === 'meta' && !(env.WHATSAPP_ACCESS_TOKEN && env.WHATSAPP_PHONE_NUMBER_ID)) {
     warnings.push(
       'WHATSAPP_PROVIDER is meta but WHATSAPP_ACCESS_TOKEN or ' +
