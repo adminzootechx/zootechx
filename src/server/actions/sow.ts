@@ -7,7 +7,7 @@ import { audit } from '@/lib/audit';
 import { notify } from '@/lib/notifications';
 import { generateToken, sha256 } from '@/lib/crypto';
 import { requirePermission, requestContext } from '@/lib/session';
-import { queueEmail } from '@/lib/jobs/outbound';
+import { deliverMessage, queueEmail } from '@/lib/jobs/outbound';
 import { sowSchema, sowSignSchema } from '@/lib/validators';
 import { parseSowText, type ParsedSection } from '@/lib/sow/parse';
 import { renderAndStoreSignedSow } from '@/lib/sow/render-signed';
@@ -107,7 +107,13 @@ export async function createSowAction(raw: unknown): Promise<ActionResult<{ id: 
 export async function shareSowAction(
   sowId: string,
   options: { email?: string; expiryDays?: number } = {}
-): Promise<ActionResult<{ url: string; expiresAt: string }>> {
+): Promise<ActionResult<{
+  url: string;
+  expiresAt: string;
+  /** False when an address was given and the message did not reach it. */
+  emailed: boolean;
+  emailError?: string;
+}>> {
   try {
     const user = await requirePermission('sow', 'send');
     const ctx = await requestContext();
@@ -132,8 +138,11 @@ export async function shareSowAction(
     const url = `${base}/sign/${token}`;
     const to = options.email ?? sow.client.email;
 
+    let emailed = false;
+    let emailError: string | undefined;
+
     if (to) {
-      await queueEmail({
+      const message = await queueEmail({
         to,
         subject: `Statement of Work ${sow.number} — ${sow.title}`,
         html: `
@@ -144,23 +153,47 @@ export async function shareSowAction(
         entity: 'sow',
         entityId: sowId,
       });
+
+      /**
+       * Queueing is not sending. On Vercel's Hobby plan the only scheduled run
+       * is once a day, so a message left in the queue sat there until 01:30
+       * while the proposal showed as Sent and nobody was waiting for it. The
+       * queue is for retrying what failed, not for the first attempt.
+       */
+      emailed = await deliverMessage(message.id).catch(() => false);
+      if (!emailed) {
+        const attempted = await prisma.outboundMessage.findUnique({
+          where: { id: message.id },
+          select: { lastError: true },
+        });
+        emailError =
+          attempted?.lastError ??
+          'The message is queued but was not delivered. It will be retried.';
+      }
     }
 
-    await prisma.sow.update({
-      where: { id: sowId },
-      data: { status: sow.status === 'DRAFT' ? 'SENT' : sow.status, sentAt: sow.sentAt ?? new Date() },
-    });
+    // A proposal is Sent when it reached someone. A link created but never
+    // delivered is a draft with a URL, and saying otherwise is how a client
+    // ends up waiting for something nobody sent.
+    if (emailed || !to) {
+      await prisma.sow.update({
+        where: { id: sowId },
+        data: { status: sow.status === 'DRAFT' ? 'SENT' : sow.status, sentAt: sow.sentAt ?? new Date() },
+      });
+    }
 
     await audit({
       actorId: user.id, actorEmail: user.email, actorRole: user.role,
       action: 'sow.share', entity: 'sow', entityId: sowId,
-      summary: `Shared ${sow.number} with ${to ?? 'a tokenised link'}, expiring ${expiresAt.toISOString().slice(0, 10)}`,
-      metadata: { expiresAt: expiresAt.toISOString() },
+      summary: to
+        ? `Shared ${sow.number} with ${to} — ${emailed ? 'delivered' : `NOT delivered: ${emailError}`}`
+        : `Shared ${sow.number} as a tokenised link, expiring ${expiresAt.toISOString().slice(0, 10)}`,
+      metadata: { expiresAt: expiresAt.toISOString(), emailed, emailError },
       ip: ctx.ip,
     });
 
     revalidatePath(`/sows/${sowId}`);
-    return { ok: true, data: { url, expiresAt: expiresAt.toISOString() } };
+    return { ok: true, data: { url, expiresAt: expiresAt.toISOString(), emailed, emailError } };
   } catch (err) {
     return { ok: false, error: (err as Error).message };
   }

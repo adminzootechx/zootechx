@@ -43,7 +43,25 @@ export function SowActions({
         return;
       }
       setGenerated(res.data!.url);
-      toast({ title: 'Signing link sent', variant: 'success' });
+
+      if (res.data!.emailed) {
+        toast({ title: `Signing link sent to ${email}`, variant: 'success' });
+      } else if (email) {
+        // The link exists and works; the email is what failed. Say which, and
+        // leave the URL on screen so it can be sent another way right now.
+        toast({
+          title: 'Link created — but the email did not go out',
+          description: `${res.data!.emailError} Copy the link below and send it yourself.`,
+          variant: 'error',
+        });
+      } else {
+        toast({
+          title: 'Signing link created',
+          description: 'No address was given, so copy the link below.',
+          variant: 'success',
+        });
+      }
+
       router.refresh();
     });
   };
