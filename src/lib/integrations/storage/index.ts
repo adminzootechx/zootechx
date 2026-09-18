@@ -14,6 +14,19 @@ import { signObjectKey } from './signing';
  * would vanish between requests.
  */
 
+/**
+ * A link a client can open without an account: the bytes are served by
+ * /api/files, which checks this signature and its expiry before streaming.
+ * Disk and Blob both use it, so a client's link does not change shape when
+ * the provider does — and Blob's own URLs stay out of email entirely.
+ */
+function appSignedUrl(key: string, expiresInSeconds: number): string {
+  const expires = Date.now() + expiresInSeconds * 1000;
+  const base = process.env.NEXT_PUBLIC_APP_URL ?? '';
+  const sig = signObjectKey(key, expires);
+  return `${base}/api/files/${encodeURIComponent(key)}?expires=${expires}&sig=${sig}`;
+}
+
 const STORAGE_ROOT = path.join(process.cwd(), 'storage');
 
 class LocalStorageProvider implements StorageProvider {
@@ -44,10 +57,7 @@ class LocalStorageProvider implements StorageProvider {
   }
 
   async signedUrl(key: string, expiresInSeconds = 3600): Promise<string> {
-    const expires = Date.now() + expiresInSeconds * 1000;
-    const base = process.env.NEXT_PUBLIC_APP_URL ?? '';
-    const sig = signObjectKey(key, expires);
-    return `${base}/api/files/${encodeURIComponent(key)}?expires=${expires}&sig=${sig}`;
+    return appSignedUrl(key, expiresInSeconds);
   }
 
   async delete(key: string): Promise<void> {
@@ -117,10 +127,68 @@ class S3StorageProvider implements StorageProvider {
   }
 }
 
+/**
+ * Vercel Blob.
+ *
+ * The serverless filesystem is read-only, so the local provider throws EROFS
+ * the first time an invoice is sent. This is the durable store for a Vercel
+ * deployment, and the SDK is imported dynamically so nothing loads it when
+ * another provider is selected.
+ *
+ * The store is created with `--access private`, which means a blob's own URL
+ * is not enough to read it — the token is. Client-facing links therefore stay
+ * on /api/files, where the signature and expiry are already enforced, and a
+ * link that leaks stops working when it expires instead of living forever.
+ */
+class VercelBlobStorageProvider implements StorageProvider {
+  readonly name = 'vercel-blob';
+
+  async put(key: string, body: Buffer, contentType: string): Promise<StoredObject> {
+    const { put } = await import('@vercel/blob');
+    await put(key, body, {
+      access: 'private',
+      contentType,
+      // Keep the pathname exactly as the key, so invoicePdfKey() stays the
+      // one place that decides the layout and get() needs no lookup table.
+      addRandomSuffix: false,
+      // Regenerating an invoice (force = true) rewrites the same pathname.
+      allowOverwrite: true,
+    });
+    return {
+      key,
+      url: `/api/files/${encodeURIComponent(key)}`,
+      size: body.byteLength,
+      contentType,
+    };
+  }
+
+  async get(key: string): Promise<Buffer> {
+    const { get } = await import('@vercel/blob');
+    const result = await get(key, { access: 'private' });
+    if (!result?.stream) throw new Error(`No stored object for ${key}`);
+    return Buffer.from(await new Response(result.stream).arrayBuffer());
+  }
+
+  async signedUrl(key: string, expiresInSeconds = 3600): Promise<string> {
+    return appSignedUrl(key, expiresInSeconds);
+  }
+
+  async delete(key: string): Promise<void> {
+    const { del } = await import('@vercel/blob');
+    await del(key);
+  }
+}
+
 export function getStorageProvider(): StorageProvider {
   const provider = (process.env.STORAGE_PROVIDER ?? 'local').toLowerCase();
   if ((provider === 's3' || provider === 'r2') && process.env.S3_ACCESS_KEY_ID) {
     return new S3StorageProvider();
+  }
+  // Selected explicitly, never inferred from the token: linking a Blob store
+  // writes BLOB_READ_WRITE_TOKEN into .env.local too, and development should
+  // keep writing to ./storage rather than quietly filling the real store.
+  if ((provider === 'blob' || provider === 'vercel-blob') && process.env.BLOB_READ_WRITE_TOKEN) {
+    return new VercelBlobStorageProvider();
   }
   return new LocalStorageProvider();
 }

@@ -15,6 +15,10 @@ const good = {
   NEXT_PUBLIC_APP_URL: 'https://crm.zootechx.com',
   CRON_SECRET: 'cron-secret',
   STORAGE_PROVIDER: 's3',
+  // Naming the provider is not configuring it: getStorageProvider() falls back
+  // to local disk without a key, which on a serverless host fails with EROFS
+  // the first time an invoice is sent.
+  S3_ACCESS_KEY_ID: 'AKIAEXAMPLEONLY',
   PAYMENTS_PROVIDER: 'razorpay',
   EMAIL_PROVIDER: 'sendgrid',
   WHATSAPP_PROVIDER: 'meta',
@@ -72,9 +76,46 @@ describe('environment check', () => {
     expect(warnings.join(' ')).toContain('will never run');
   });
 
-  it('warns that local storage loses files on a container host', () => {
+  it('warns that local storage cannot be written on a container host', () => {
     const { warnings } = inspectEnv({ ...good, STORAGE_PROVIDER: 'local' });
-    expect(warnings.join(' ')).toContain('lost on the next deploy');
+    expect(warnings.join(' ')).toContain('EROFS');
+  });
+
+  /**
+   * Naming a provider without its credentials is worse than naming none:
+   * getStorageProvider() falls back to local disk, so the deployment looks
+   * configured and then fails at the moment an invoice is sent. Observed in
+   * production as `EROFS: read-only file system, open '/var/task/storage/...'`.
+   */
+  describe('a storage provider that is named but not configured', () => {
+    it('blocks blob with no token', () => {
+      const errors = errorsFor({ STORAGE_PROVIDER: 'blob', BLOB_READ_WRITE_TOKEN: undefined });
+      expect(errors).toHaveLength(1);
+      expect(errors[0]).toContain('BLOB_READ_WRITE_TOKEN');
+    });
+
+    it('accepts blob once the store is linked', () => {
+      expect(
+        errorsFor({ STORAGE_PROVIDER: 'blob', BLOB_READ_WRITE_TOKEN: 'vercel_blob_rw_EXAMPLEONLY' })
+      ).toEqual([]);
+    });
+
+    it('blocks s3 with no key, under either name', () => {
+      for (const name of ['s3', 'r2']) {
+        const errors = errorsFor({ STORAGE_PROVIDER: name, S3_ACCESS_KEY_ID: undefined });
+        expect(errors, name).toHaveLength(1);
+        expect(errors[0]).toContain('S3_ACCESS_KEY_ID');
+      }
+    });
+
+    it('does not warn about local disk when blob is configured', () => {
+      const { warnings } = inspectEnv({
+        ...good,
+        STORAGE_PROVIDER: 'blob',
+        BLOB_READ_WRITE_TOKEN: 'vercel_blob_rw_EXAMPLEONLY',
+      });
+      expect(warnings.join(' ')).not.toContain('EROFS');
+    });
   });
 
   /**

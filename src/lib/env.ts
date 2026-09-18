@@ -118,11 +118,27 @@ export function inspectEnv(env: Record<string, string | undefined> = process.env
     );
   }
 
-  if ((env.STORAGE_PROVIDER ?? 'local').toLowerCase() === 'local') {
+  const storage = (env.STORAGE_PROVIDER ?? 'local').toLowerCase();
+  if (storage === 'local') {
     warnings.push(
       'STORAGE_PROVIDER is local. Invoice and contract PDFs are written to the ' +
         'filesystem — fine on a server with a persistent disk, but on a ' +
-        'container host every file is lost on the next deploy. Set s3 or r2.'
+        'container host the write fails outright with EROFS. Set blob, s3 or r2.'
+    );
+  }
+
+  // Both of these fall back to the local provider, which on a serverless host
+  // means sending an invoice fails with EROFS at the moment it is sent. Say so
+  // at startup rather than letting it surface as a dispatch error later.
+  if ((storage === 'blob' || storage === 'vercel-blob') && !env.BLOB_READ_WRITE_TOKEN) {
+    errors.push(
+      'STORAGE_PROVIDER is blob but BLOB_READ_WRITE_TOKEN is not set. Link a ' +
+        'Blob store to the project: vercel blob create-store <name> --access private'
+    );
+  }
+  if ((storage === 's3' || storage === 'r2') && !env.S3_ACCESS_KEY_ID) {
+    errors.push(
+      `STORAGE_PROVIDER is ${storage} but S3_ACCESS_KEY_ID is not set.`
     );
   }
 
