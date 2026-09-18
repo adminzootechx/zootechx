@@ -15,11 +15,19 @@ import { Pagination } from '@/components/ui/pagination';
 import { EmptyState } from '@/components/ui/empty-state';
 import { formatMoney } from '@/lib/billing/money';
 import { relativeTime, paginate, pageCount } from '@/lib/utils';
-import { LeadFilters } from './filters';
+import { LeadFilters, LeadViewToggle } from './filters';
+import { LeadBoard, type BoardLead } from './board';
 import { NewLeadDialog } from './new-lead';
 import type { LeadStatus, Prisma } from '@prisma/client';
 
 export const metadata: Metadata = { title: 'Leads' };
+
+/**
+ * The board shows the whole pipeline at once rather than a page of it, but not
+ * without limit: a column holding a thousand cards helps nobody, and every one
+ * of them carries drag handlers.
+ */
+const BOARD_LIMIT = 300;
 
 const STATUSES: LeadStatus[] = [
   'NEW', 'CONTACTED', 'QUALIFIED', 'PROPOSAL_SENT', 'NEGOTIATION', 'WON', 'LOST', 'DORMANT',
@@ -28,7 +36,7 @@ const STATUSES: LeadStatus[] = [
 export default async function LeadsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string; status?: string; q?: string; new?: string }>;
+  searchParams: Promise<{ page?: string; status?: string; q?: string; new?: string; view?: string }>;
 }) {
   const user = await requirePagePermission('lead', 'read');
   const params = await searchParams;
@@ -51,12 +59,14 @@ export default async function LeadsPage({
       : {}),
   };
 
+  const board = params.view === 'board';
+
   const [leads, total, owners] = await Promise.all([
     prisma.lead.findMany({
       where,
       orderBy: [{ updatedAt: 'desc' }],
-      skip,
-      take,
+      skip: board ? 0 : skip,
+      take: board ? BOARD_LIMIT : take,
       include: { owner: { select: { name: true } } },
     }),
     prisma.lead.count({ where }),
@@ -85,6 +95,30 @@ export default async function LeadsPage({
         }
       />
 
+      <div className="mb-4 flex justify-end">
+        <LeadViewToggle />
+      </div>
+
+      {board ? (
+        <LeadBoard
+          canUpdate={can(user, 'lead', 'update')}
+          leads={leads.map(
+            (lead): BoardLead => ({
+              id: lead.id,
+              name: lead.name,
+              company: lead.company,
+              status: lead.status,
+              ownerName: lead.owner?.name ?? null,
+              // Decimal and Date do not survive the boundary to a client
+              // component, so they cross as strings.
+              estimatedValue: lead.estimatedValue?.toString() ?? null,
+              currency: lead.currency,
+              nextFollowUpAt: lead.nextFollowUpAt?.toISOString() ?? null,
+              converted: Boolean(lead.convertedClientId),
+            })
+          )}
+        />
+      ) : (
       <Card>
         <CardContent className="p-4">
           <LeadFilters />
@@ -163,6 +197,7 @@ export default async function LeadsPage({
           )}
         </CardContent>
       </Card>
+      )}
     </>
   );
 }
