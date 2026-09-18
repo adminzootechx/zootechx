@@ -1,6 +1,21 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   serverExternalPackages: ['@react-pdf/renderer', 'bcryptjs'],
+
+  /**
+   * pdfkit — which @react-pdf/renderer draws with — does not import its fonts.
+   * It builds the path at call time and requires it, so nothing static points
+   * at `standard-fonts/Helvetica.cjs` and Next's tracer leaves all 29 font
+   * files out of the Lambda. The first PDF then throws MODULE_NOT_FOUND and
+   * takes the whole process down with exit 128, so the next request pays a
+   * cold start too. It cannot fail locally, where node_modules is simply there.
+   */
+  outputFileTracingIncludes: {
+    '/**': [
+      './node_modules/pdfkit/js/standard-fonts/**',
+      './node_modules/pdfkit/js/data/**',
+    ],
+  },
   experimental: {
     serverActions: { bodySizeLimit: '10mb' },
     // Lets a page call forbidden() and render forbidden.tsx with a real 403.
