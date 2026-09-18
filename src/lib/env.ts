@@ -131,14 +131,16 @@ export function inspectEnv(env: Record<string, string | undefined> = process.env
   // means sending an invoice fails with EROFS at the moment it is sent. Say so
   // at startup rather than letting it surface as a dispatch error later.
   if ((storage === 'blob' || storage === 'vercel-blob') && !env.BLOB_READ_WRITE_TOKEN) {
-    errors.push(
-      'STORAGE_PROVIDER is blob but BLOB_READ_WRITE_TOKEN is not set. Link a ' +
-        'Blob store to the project: vercel blob create-store <name> --access private'
+    warnings.push(
+      'STORAGE_PROVIDER is blob but BLOB_READ_WRITE_TOKEN is not set, so writes ' +
+        'fall back to local disk and fail with EROFS. Link a Blob store: ' +
+        'vercel blob create-store <name> --access private'
     );
   }
   if ((storage === 's3' || storage === 'r2') && !env.S3_ACCESS_KEY_ID) {
-    errors.push(
-      `STORAGE_PROVIDER is ${storage} but S3_ACCESS_KEY_ID is not set.`
+    warnings.push(
+      `STORAGE_PROVIDER is ${storage} but S3_ACCESS_KEY_ID is not set, so writes ` +
+        'fall back to local disk and fail with EROFS.'
     );
   }
 
@@ -170,16 +172,28 @@ export function inspectEnv(env: Record<string, string | undefined> = process.env
    * A provider named without its credentials is the trap: getEmailProvider()
    * hands back the mock, so the deployment reads as configured and every send
    * is recorded against a provider that was never reachable.
+   *
+   * These warn rather than block. An errors entry here refuses the whole
+   * deployment, which is right for a missing AUTH_SECRET and disproportionate
+   * for a misconfigured mailer — it would take a working CRM offline over a
+   * feature nobody is using yet. The send path is where this has to be caught,
+   * and it is: the mocks refuse in production and say which variable to set.
    */
   const email = (env.EMAIL_PROVIDER ?? 'mock').toLowerCase();
   if (email === 'sendgrid' && !env.SENDGRID_API_KEY) {
-    errors.push('EMAIL_PROVIDER is sendgrid but SENDGRID_API_KEY is not set.');
+    warnings.push(
+      'EMAIL_PROVIDER is sendgrid but SENDGRID_API_KEY is not set, so email ' +
+        'falls back to the mock and nothing is delivered.'
+    );
   }
   if (email === 'smtp' && !env.SMTP_HOST) {
-    errors.push('EMAIL_PROVIDER is smtp but SMTP_HOST is not set.');
+    warnings.push(
+      'EMAIL_PROVIDER is smtp but SMTP_HOST is not set, so email falls back to ' +
+        'the mock and nothing is delivered.'
+    );
   }
   if (email !== 'mock' && !env.EMAIL_FROM) {
-    errors.push(
+    warnings.push(
       'EMAIL_FROM is not set, so outgoing mail has no sender address. It must ' +
         'also be an address the provider has verified, or everything is rejected.'
     );
@@ -187,9 +201,9 @@ export function inspectEnv(env: Record<string, string | undefined> = process.env
 
   const whatsapp = (env.WHATSAPP_PROVIDER ?? 'mock').toLowerCase();
   if (whatsapp === 'meta' && !(env.WHATSAPP_ACCESS_TOKEN && env.WHATSAPP_PHONE_NUMBER_ID)) {
-    errors.push(
+    warnings.push(
       'WHATSAPP_PROVIDER is meta but WHATSAPP_ACCESS_TOKEN or ' +
-        'WHATSAPP_PHONE_NUMBER_ID is missing.'
+        'WHATSAPP_PHONE_NUMBER_ID is missing, so WhatsApp falls back to the mock.'
     );
   }
 

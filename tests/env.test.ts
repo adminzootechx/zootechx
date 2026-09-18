@@ -94,34 +94,58 @@ describe('environment check', () => {
    * configured and then fails at the moment an invoice is sent. Observed in
    * production as `EROFS: read-only file system, open '/var/task/storage/...'`.
    */
-  describe('a storage provider that is named but not configured', () => {
-    it('blocks blob with no token', () => {
-      const errors = errorsFor({ STORAGE_PROVIDER: 'blob', BLOB_READ_WRITE_TOKEN: undefined });
-      expect(errors).toHaveLength(1);
-      expect(errors[0]).toContain('BLOB_READ_WRITE_TOKEN');
+  describe('a provider that is named but not configured', () => {
+    const warningsFor = (overrides: Record<string, string | undefined>) =>
+      inspectEnv({ ...good, ...overrides }).warnings.join(' ');
+
+    /**
+     * These warn and must never block. An error here refuses the whole
+     * deployment — right for a missing AUTH_SECRET, and disproportionate for a
+     * mailer nobody is using yet. Blocking on EMAIL_FROM took production down
+     * once already; the send path is what catches this now.
+     */
+    it('never takes the deployment down over a provider', () => {
+      expect(errorsFor({ STORAGE_PROVIDER: 'blob', BLOB_READ_WRITE_TOKEN: undefined })).toEqual([]);
+      expect(errorsFor({ STORAGE_PROVIDER: 's3', S3_ACCESS_KEY_ID: undefined })).toEqual([]);
+      expect(errorsFor({ EMAIL_PROVIDER: 'sendgrid', SENDGRID_API_KEY: undefined })).toEqual([]);
+      expect(errorsFor({ EMAIL_PROVIDER: 'smtp', SMTP_HOST: undefined })).toEqual([]);
+      expect(errorsFor({ EMAIL_PROVIDER: 'sendgrid', EMAIL_FROM: undefined })).toEqual([]);
+      expect(errorsFor({ WHATSAPP_PROVIDER: 'meta', WHATSAPP_ACCESS_TOKEN: undefined })).toEqual([]);
     });
 
-    it('accepts blob once the store is linked', () => {
-      expect(
-        errorsFor({ STORAGE_PROVIDER: 'blob', BLOB_READ_WRITE_TOKEN: 'vercel_blob_rw_EXAMPLEONLY' })
-      ).toEqual([]);
+    it('warns that blob with no token falls back to a disk it cannot write', () => {
+      expect(warningsFor({ STORAGE_PROVIDER: 'blob', BLOB_READ_WRITE_TOKEN: undefined }))
+        .toContain('EROFS');
     });
 
-    it('blocks s3 with no key, under either name', () => {
+    it('warns for s3 under either name', () => {
       for (const name of ['s3', 'r2']) {
-        const errors = errorsFor({ STORAGE_PROVIDER: name, S3_ACCESS_KEY_ID: undefined });
-        expect(errors, name).toHaveLength(1);
-        expect(errors[0]).toContain('S3_ACCESS_KEY_ID');
+        expect(warningsFor({ STORAGE_PROVIDER: name, S3_ACCESS_KEY_ID: undefined }), name)
+          .toContain('S3_ACCESS_KEY_ID');
       }
     });
 
-    it('does not warn about local disk when blob is configured', () => {
-      const { warnings } = inspectEnv({
-        ...good,
-        STORAGE_PROVIDER: 'blob',
-        BLOB_READ_WRITE_TOKEN: 'vercel_blob_rw_EXAMPLEONLY',
-      });
-      expect(warnings.join(' ')).not.toContain('EROFS');
+    it('warns that a mailer with no key delivers nothing', () => {
+      expect(warningsFor({ EMAIL_PROVIDER: 'sendgrid', SENDGRID_API_KEY: undefined }))
+        .toContain('nothing is delivered');
+      expect(warningsFor({ EMAIL_PROVIDER: 'smtp', SMTP_HOST: undefined }))
+        .toContain('nothing is delivered');
+    });
+
+    it('warns that mail without a verified sender is rejected', () => {
+      expect(warningsFor({ EMAIL_PROVIDER: 'smtp', EMAIL_FROM: undefined }))
+        .toContain('EMAIL_FROM');
+    });
+
+    it('warns when WhatsApp is named without its credentials', () => {
+      expect(warningsFor({ WHATSAPP_PROVIDER: 'meta', WHATSAPP_ACCESS_TOKEN: undefined }))
+        .toContain('WHATSAPP_ACCESS_TOKEN');
+    });
+
+    it('is quiet once blob is properly linked', () => {
+      expect(
+        warningsFor({ STORAGE_PROVIDER: 'blob', BLOB_READ_WRITE_TOKEN: 'EXAMPLE-ONLY-token' })
+      ).not.toContain('EROFS');
     });
   });
 
