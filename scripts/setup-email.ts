@@ -20,30 +20,9 @@ import path from 'node:path';
 import { stdin } from 'node:process';
 import nodemailer from 'nodemailer';
 import { ask, hidden } from './prompt';
+import { PROVIDER_NAMES, resolveTarget } from './mail-providers';
 
 const ENV_FILE = path.join(process.cwd(), '.env');
-
-/** Host and port for the providers people actually pick, so nobody guesses. */
-const KNOWN: Record<string, { host: string; port: number; note: string }> = {
-  gmail: {
-    host: 'smtp.gmail.com',
-    port: 587,
-    note: 'Needs 2-Step Verification on, then an App Password — your ordinary\n' +
-      '  Google password will not authenticate. The From address must be the\n' +
-      '  same Gmail account; Gmail rewrites anything else.',
-  },
-  resend: {
-    host: 'smtp.resend.com',
-    port: 587,
-    note: 'User is the literal word `resend`; the password is your API key.\n' +
-      '  Sending from your own domain needs that domain verified first.',
-  },
-  brevo: {
-    host: 'smtp-relay.brevo.com',
-    port: 587,
-    note: 'User is the login shown on the SMTP & API page, not your account email.',
-  },
-};
 
 function setVar(contents: string, key: string, value: string): string {
   const line = `${key}="${value}"`;
@@ -64,28 +43,28 @@ async function main(): Promise<void> {
   }
 
   console.log('\nOutgoing email\n');
-  console.log('  Known providers: ' + Object.keys(KNOWN).join(', ') + ' — or type a hostname.\n');
+  console.log('  Known: ' + PROVIDER_NAMES.join(', ') + ' — or your email address, or an SMTP hostname.\n');
 
-  const choice = (await ask('  Provider or SMTP host: ')).trim().toLowerCase();
-  const known = KNOWN[choice];
-  if (known) console.log(`\n  ${known.note}\n`);
-
-  const host = known ? known.host : choice;
-  if (!host || !host.includes('.')) {
-    console.error('\n✖ That is not a hostname.\n');
+  const answer = await ask('  Provider name, or your email address: ');
+  const target = resolveTarget(answer);
+  if ('error' in target) {
+    console.error(`\n✖ ${target.error}\n`);
     process.exitCode = 1;
     return;
   }
+  const { host, defaultUser } = target;
+  if (target.note) console.log(`\n  ${target.note}\n`);
 
-  const portRaw = (await ask(`  Port [${known?.port ?? 587}]: `)).trim();
-  const port = Number(portRaw || known?.port || 587);
+  const portRaw = (await ask(`  Port [${target.port}]: `)).trim();
+  const port = Number(portRaw || target.port);
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     console.error('\n✖ That is not a port.\n');
     process.exitCode = 1;
     return;
   }
 
-  const user = (await ask('  Username: ')).trim();
+  const user = (await ask(`  Username${defaultUser ? ` [${defaultUser}]` : ''}: `)).trim()
+    || defaultUser;
   const pass = await hidden('  Password or API key: ');
   if (!user || !pass) {
     console.error('\n✖ Both are required.\n');
