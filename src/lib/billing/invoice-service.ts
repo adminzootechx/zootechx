@@ -60,11 +60,10 @@ export interface QuickInvoiceActor {
 
 /** Company profile, created on first use so the app never 500s on a fresh DB. */
 export async function getCompanyProfile() {
-  const existing = await prisma.companyProfile.findUnique({ where: { id: 'default' } });
-  if (existing) return existing;
-
-  return prisma.companyProfile.create({
-    data: {
+  return prisma.companyProfile.upsert({
+    where: { id: 'default' },
+    update: {},
+    create: {
       id: 'default',
       legalName: 'XCC Technologies Private Limited',
       tradeName: 'XCC',
