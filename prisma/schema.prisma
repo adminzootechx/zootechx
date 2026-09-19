@@ -680,6 +680,7 @@ model Sow {
 
   @@index([clientId, status])
   @@index([status, createdAt])
+  @@index([leadId])
 }
 
 model SowMilestone {
@@ -1016,6 +1017,7 @@ model Invoice {
   @@index([number])
   @@index([status, issueDate])
   @@index([fyLabel, seq])
+  @@index([proformaInvoiceId])
 }
 
 model InvoiceItem {
