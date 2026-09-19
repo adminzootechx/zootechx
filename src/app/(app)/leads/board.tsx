@@ -1,6 +1,6 @@
 'use client';
 
-import { useOptimistic, useRef, useState, useTransition } from 'react';
+import { useCallback, useEffect, useOptimistic, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, CalendarClock, GripVertical, IndianRupee } from 'lucide-react';
@@ -68,6 +68,66 @@ export function LeadBoard({ leads, canUpdate }: { leads: BoardLead[]; canUpdate:
   const [over, setOver] = useState<LeadStatus | null>(null);
   const dragged = useRef<string | null>(null);
 
+  const scroller = useRef<HTMLDivElement>(null);
+  const velocity = useRef(0);
+  const frame = useRef<number | null>(null);
+
+  const stopScroll = useCallback(() => {
+    velocity.current = 0;
+    if (frame.current !== null) {
+      cancelAnimationFrame(frame.current);
+      frame.current = null;
+    }
+  }, []);
+
+  /**
+   * A column off the side of the board is otherwise unreachable: the pointer is
+   * holding a card, so the wheel and the scrollbar are both out of reach. Hold
+   * the card near an edge and the board comes to it, faster the closer you get.
+   */
+  const edgeScroll = useCallback((pointerX: number) => {
+    const el = scroller.current;
+    if (!el) return;
+
+    const EDGE = 110; // px of hot zone at each end
+    const MAX = 22;   // px per frame at the very edge
+    const { left, right } = el.getBoundingClientRect();
+
+    const depth =
+      pointerX < left + EDGE ? pointerX - (left + EDGE)
+      : pointerX > right - EDGE ? pointerX - (right - EDGE)
+      : 0;
+
+    velocity.current = depth === 0
+      ? 0
+      : Math.sign(depth) * Math.min(MAX, (Math.abs(depth) / EDGE) * MAX);
+
+    if (velocity.current !== 0 && frame.current === null) {
+      const step = () => {
+        const node = scroller.current;
+        if (!node || velocity.current === 0) {
+          frame.current = null;
+          return;
+        }
+        node.scrollLeft += velocity.current;
+        frame.current = requestAnimationFrame(step);
+      };
+      frame.current = requestAnimationFrame(step);
+    }
+  }, []);
+
+  // A drop or a cancelled drag can land anywhere on the page, so the stop has
+  // to be heard from anywhere too — otherwise the board keeps sliding.
+  useEffect(() => {
+    window.addEventListener('dragend', stopScroll);
+    window.addEventListener('drop', stopScroll);
+    return () => {
+      window.removeEventListener('dragend', stopScroll);
+      window.removeEventListener('drop', stopScroll);
+      stopScroll();
+    };
+  }, [stopScroll]);
+
   const move = (id: string, status: LeadStatus) => {
     const lead = optimistic.find((l) => l.id === id);
     if (!lead || lead.status === status) return;
@@ -84,7 +144,17 @@ export function LeadBoard({ leads, canUpdate }: { leads: BoardLead[]; canUpdate:
   };
 
   return (
-    <div className="flex gap-3 overflow-x-auto pb-2">
+    <div
+      ref={scroller}
+      onDragOver={(e) => { if (canUpdate) edgeScroll(e.clientX); }}
+      onDragLeave={(e) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) {
+          stopScroll();
+        }
+      }}
+      className="flex gap-3 overflow-x-auto pb-2"
+    >
       {COLUMNS.map((column) => {
         const cards = optimistic.filter((l) => l.status === column.status);
         const total = cards.reduce((sum, c) => sum + Number(c.estimatedValue ?? 0), 0);
