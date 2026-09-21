@@ -57,12 +57,12 @@ describe('the new member form', () => {
   });
 
   it('requires a password long enough for an account that reads contracts', () => {
-    const short = userSchema.safeParse({ ...base, password: 'a'.repeat(11) });
+    const short = userSchema.safeParse({ ...base, password: 'a'.repeat(7) });
     expect(short.success).toBe(false);
     if (!short.success) {
-      expect(short.error.flatten().fieldErrors.password?.[0]).toBe('At least 12 characters');
+      expect(short.error.flatten().fieldErrors.password?.[0]).toBe('At least 8 characters');
     }
-    expect(userSchema.safeParse({ ...base, password: 'a'.repeat(12) }).success).toBe(true);
+    expect(userSchema.safeParse({ ...base, password: 'a'.repeat(8) }).success).toBe(true);
   });
 
   it('will not create an account with no password at all', () => {

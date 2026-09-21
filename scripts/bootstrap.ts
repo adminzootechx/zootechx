@@ -19,7 +19,7 @@ import { audit } from '../src/lib/audit';
 import { ask, hidden } from './prompt';
 
 const BCRYPT_COST = 12;
-export const MIN_PASSWORD_LENGTH = 12;
+export const MIN_PASSWORD_LENGTH = 8;
 const DEMO_PASSWORD = 'password123';
 
 export interface FirstAdmin {

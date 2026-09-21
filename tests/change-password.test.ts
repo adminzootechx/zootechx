@@ -35,12 +35,12 @@ describe('changing your own password', () => {
       .toBe('Enter your current password');
   });
 
-  it('holds the new password to 12 characters', () => {
-    expect(firstError({ ...good, newPassword: 'a'.repeat(11), confirmPassword: 'a'.repeat(11) }, 'newPassword'))
-      .toBe('At least 12 characters');
+  it('holds the new password to 8 characters', () => {
+    expect(firstError({ ...good, newPassword: 'a'.repeat(7), confirmPassword: 'a'.repeat(7) }, 'newPassword'))
+      .toBe('At least 8 characters');
 
-    const twelve = 'a'.repeat(12);
-    expect(changePasswordSchema.safeParse({ ...good, newPassword: twelve, confirmPassword: twelve }).success)
+    const eight = 'a'.repeat(8);
+    expect(changePasswordSchema.safeParse({ ...good, newPassword: eight, confirmPassword: eight }).success)
       .toBe(true);
   });
 
@@ -62,7 +62,7 @@ describe('changing your own password', () => {
     });
     expect(result.success).toBe(false);
     if (!result.success) {
-      expect(result.error.flatten().fieldErrors.newPassword?.[0]).toBe('At least 12 characters');
+      expect(result.error.flatten().fieldErrors.newPassword?.[0]).toBe('At least 8 characters');
     }
   });
 });

@@ -16,6 +16,7 @@
 import bcrypt from 'bcryptjs';
 import { prisma } from '../src/lib/db';
 import { ask, hidden } from './prompt';
+import { MIN_PASSWORD_LENGTH } from './bootstrap';
 
 const DEMO_PASSWORD = 'password123';
 const BCRYPT_COST = 12;
@@ -85,8 +86,8 @@ async function setPassword(): Promise<void> {
     }
 
     const password = await hidden(`New password for ${user.name} (${user.role}, not shown): `);
-    if (password.length < 12) {
-      console.error('\n✖ Use at least 12 characters. This account can read every client contract.\n');
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      console.error(`\n✖ Use at least ${MIN_PASSWORD_LENGTH} characters. This account can read every client contract.\n`);
       process.exitCode = 1;
       return;
     }

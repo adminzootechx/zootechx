@@ -285,7 +285,7 @@ export const changePasswordSchema = z.object({
   currentPassword: z.string({ required_error: 'Enter your current password' }).min(1, 'Enter your current password'),
   newPassword: z
     .string({ required_error: 'Choose a new password' })
-    .min(12, 'At least 12 characters'),
+    .min(8, 'At least 8 characters'),
   confirmPassword: z.string({ required_error: 'Type the new password again' }),
 })
   .refine((v) => v.newPassword === v.confirmPassword, {
@@ -304,11 +304,10 @@ export const userSchema = z.object({
   role: z.enum(['SUPER_ADMIN', 'SUB_ADMIN', 'SALES', 'DEVELOPER', 'MARKETING', 'CLIENT']),
   department: z.string().max(60).optional(),
   clientId: z.string().optional(),
-  // 12, matching the bootstrap account. Every staff role here can read client
-  // contracts, and several can see money.
+  // 8, matching the bootstrap account.
   password: z
     .string({ required_error: 'Set a starting password' })
-    .min(12, 'At least 12 characters'),
+    .min(8, 'At least 8 characters'),
   status: z.enum(['ACTIVE', 'INVITED', 'SUSPENDED']).default('ACTIVE'),
 }).refine((v) => v.role !== 'CLIENT' || Boolean(v.clientId), {
   // A portal account with no company would see either nothing or everything,

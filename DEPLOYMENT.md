@@ -74,7 +74,7 @@ An empty database has no users, so there is no way in through the sign-in page.
 npm run bootstrap
 ```
 
-It asks for a name, an email and a password (12 characters minimum, typed not
+It asks for a name, an email and a password (8 characters minimum, typed not
 pasted), creates one Super admin, writes an audit entry, and then refuses to
 run ever again on that database. Everyone else is added through Admin → Team,
 where it is authorised and logged.

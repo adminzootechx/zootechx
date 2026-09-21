@@ -23,6 +23,17 @@ export default async function DashboardPage() {
 
   const admin = user.role === 'SUPER_ADMIN' || user.role === 'SUB_ADMIN';
 
+  // Resolved here rather than in the browser: the dashboard is server-rendered,
+  // and a clock read on both sides gives two different answers near the hour.
+  // Asia/Kolkata, not the server's zone — the people reading this are in India.
+  const hour = Number(
+    new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hourCycle: 'h23', timeZone: 'Asia/Kolkata' })
+      .format(new Date())
+  );
+  const greeting = `${
+    hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
+  }, ${user.name.split(' ')[0]}`;
+
   return (
     <>
       {/* The admin dashboard opens with its own headline, which says something
@@ -34,6 +45,7 @@ export default async function DashboardPage() {
           departments={await getDepartmentPanels()}
           role={user.role}
           grants={user.grants}
+          greeting={greeting}
         />
       )}
       {user.role === 'SALES' && <SalesDashboard data={await getSalesDashboard(user)} />}

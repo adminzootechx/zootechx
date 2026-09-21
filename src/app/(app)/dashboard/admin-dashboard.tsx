@@ -35,11 +35,13 @@ export function AdminDashboard({
   departments,
   role,
   grants,
+  greeting,
 }: {
   data: Data;
   departments: Departments;
   role: string;
   grants?: string[];
+  greeting: string;
 }) {
   const [view, setView] = useState<View>('Money');
 
@@ -48,7 +50,7 @@ export function AdminDashboard({
 
   return (
     <div className="space-y-6">
-      <Hero data={data} collectionRate={collectionRate} role={role} grants={grants} />
+      <Hero data={data} collectionRate={collectionRate} role={role} grants={grants} greeting={greeting} />
 
       <div className="flex flex-wrap items-center gap-1.5">
         {VIEWS.map((v) => (
@@ -87,26 +89,24 @@ export function AdminDashboard({
 /* ---------------------------------------------------------------- hero --- */
 
 function Hero({
-  data, collectionRate, role, grants,
+  data, collectionRate, role, grants, greeting,
 }: {
-  data: Data; collectionRate: number; role: string; grants?: string[];
+  data: Data; collectionRate: number; role: string; grants?: string[]; greeting: string;
 }) {
   return (
     <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
       <div className="min-w-0">
-        {/*
-          Names the three tabs below in the order the work happens, so the
-          headline is the map rather than a label. The chip is kept with the
-          word after it so the pair never breaks across a line.
-        */}
+        {/* The chip is kept with the word after it so the pair never breaks
+            across a line. */}
         <h1 className="display max-w-[20ch] text-[2.1rem] sm:text-[2.75rem]">
-          Everything you have sold, built and{' '}
+          {greeting}. Here is{' '}
           <span className="whitespace-nowrap">
             <span className="inline-flex h-9 w-9 translate-y-[0.15em] items-center justify-center rounded-full bg-highlight text-highlight-foreground sm:h-11 sm:w-11">
               <IndianRupee className="h-4 w-4 sm:h-5 sm:w-5" />
             </span>{' '}
-            been paid for
-          </span>
+            where
+          </span>{' '}
+          things stand
         </h1>
 
         <p className="mt-4 text-sm text-muted-foreground">
