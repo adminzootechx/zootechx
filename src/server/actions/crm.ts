@@ -198,6 +198,8 @@ export async function convertLeadAction(id: string): Promise<ActionResult<{ clie
       return { ok: false, error: 'This lead has already been converted.' };
     }
 
+    const { stateNameFromCode } = await import('@/lib/billing/gst');
+
     const client = await prisma.$transaction(async (tx) => {
       const created = await tx.client.create({
         data: {
@@ -206,6 +208,9 @@ export async function convertLeadAction(id: string): Promise<ActionResult<{ clie
           phone: lead.phone,
           city: lead.city,
           stateCode: lead.stateCode,
+          // A lead carries only the code; invoices read place of supply from
+          // the name. Without this a converted lead is billed with none.
+          stateName: stateNameFromCode(lead.stateCode),
           currency: lead.currency,
           accountManagerId: lead.ownerId,
           notes: lead.requirement,

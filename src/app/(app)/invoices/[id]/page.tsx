@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Separator } from '@/components/ui/misc';
 import { formatMoney, amountInWords, toMinor } from '@/lib/billing/money';
-import { treatmentLabel, type TaxTreatment } from '@/lib/billing/gst';
+import { treatmentLabel, stateNameFromCode, type TaxTreatment } from '@/lib/billing/gst';
 import { formatDate, formatDateTime } from '@/lib/utils';
 import { InvoiceActions } from './actions-panel';
 
@@ -176,7 +176,17 @@ export default async function InvoiceDetailPage({
                   )}
                 </div>
                 <div className="rounded-lg bg-muted/40 p-3 text-xs">
-                  <Detail label="Place of supply" value={invoice.placeOfSupply ?? '—'} />
+                  {/* Stored as the bare GST code; a reader checking an invoice
+                      wants the state, so print both the way GST documents do. */}
+                  <Detail
+                    label="Place of supply"
+                    value={
+                      invoice.placeOfSupply
+                        ? [invoice.placeOfSupply, stateNameFromCode(invoice.placeOfSupply)]
+                            .filter(Boolean).join(' — ')
+                        : '—'
+                    }
+                  />
                   <Detail label="SAC code" value={invoice.sacCode ?? '—'} />
                   <Detail label="Currency" value={invoice.currency} />
                   <Detail

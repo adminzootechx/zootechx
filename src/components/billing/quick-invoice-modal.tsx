@@ -169,13 +169,14 @@ export function QuickInvoiceModal({
         basis,
         taxTreatment,
         applyTds,
+        kind,
       });
       if (res.ok && res.data) setPreview(res.data as Preview);
       setPreviewing(false);
     }, 350);
 
     return () => clearTimeout(timer);
-  }, [amount, clientId, clientName, basis, taxTreatment, applyTds]);
+  }, [amount, clientId, clientName, basis, taxTreatment, applyTds, kind]);
 
   const selectedClient = clients.find((c) => c.id === clientId);
   // What will actually happen: the explicit override if the user set one,

@@ -33,7 +33,7 @@ export async function getAdminDashboard() {
       where: { kind: 'TAX_INVOICE', issueDate: { gte: fy.start }, status: { not: 'CANCELLED' } },
       _sum: { amountPaid: true },
     }),
-    prisma.invoice.count({ where: { status: 'OVERDUE' } }),
+    prisma.invoice.count({ where: { status: 'OVERDUE', kind: 'TAX_INVOICE' } }),
     prisma.invoice.findMany({
       where: { status: { in: ['SENT', 'PARTIALLY_PAID', 'OVERDUE'] }, kind: 'TAX_INVOICE' },
       select: { balanceDue: true },

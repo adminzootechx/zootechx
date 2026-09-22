@@ -8,7 +8,9 @@ import {
   convertProformaToTaxInvoice, getCompanyProfile, type QuickInvoiceActor,
 } from '@/lib/billing/invoice-service';
 import { approveAndSendInvoice, generateInvoicePdf } from '@/lib/billing/dispatch';
-import { calculateTax, resolveTaxTreatment, type TaxTreatment } from '@/lib/billing/gst';
+import {
+  calculateTax, resolveTaxTreatment, stateNameFromCode, type TaxTreatment,
+} from '@/lib/billing/gst';
 import { toDecimalString } from '@/lib/billing/money';
 import { peekNextInvoiceNumber } from '@/lib/billing/invoice-number';
 import {
@@ -71,6 +73,7 @@ export async function previewQuickInvoice(input: {
   taxTreatment?: 'AUTO' | 'EXEMPT';
   discount?: string;
   applyTds?: boolean;
+  kind?: 'TAX_INVOICE' | 'PROFORMA';
 }): Promise<ActionResult<InvoicePreview>> {
   try {
     await requirePermission('invoice', 'create');
@@ -126,9 +129,15 @@ export async function previewQuickInvoice(input: {
         netReceivable: toDecimalString(tax.netReceivable),
         applyTds,
         clientLabel: client?.name ?? input.clientName ?? '',
-        placeOfSupply: client?.stateName ?? null,
+        // The split is resolved from stateCode, so reading the label off
+        // stateName alone lets the two disagree — the panel warns that CGST +
+        // SGST was assumed while showing the IGST it correctly worked out.
+        placeOfSupply: client?.stateName ?? stateNameFromCode(client?.stateCode),
+        // The kind the caller is actually raising: a proforma runs on its own
+        // series, so previewing the tax-invoice number promises a number the
+        // document will never carry.
         nextNumber: await peekNextInvoiceNumber(prisma, {
-          kind: 'TAX_INVOICE',
+          kind: input.kind ?? 'TAX_INVOICE',
           prefix: company.invoicePrefix,
         }),
         dueDate: new Date(Date.now() + termDays * 86_400_000).toISOString(),

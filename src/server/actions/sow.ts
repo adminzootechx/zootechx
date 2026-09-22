@@ -14,6 +14,7 @@ import { renderAndStoreSignedSow } from '@/lib/sow/render-signed';
 import { Prisma } from '@prisma/client';
 import type { ActionResult } from './billing';
 import { sowParty } from '@/lib/sow/party';
+import { stateNameFromCode } from '@/lib/billing/gst';
 
 /**
  * SOW lifecycle and e-signature.
@@ -357,6 +358,10 @@ export async function signSowAction(raw: unknown): Promise<ActionResult<{ number
               phone: lead.phone,
               city: lead.city,
               stateCode: lead.stateCode,
+              // A lead carries only the code. Invoices read place of supply
+              // from the name, so deriving it here is what keeps a tax invoice
+              // for a converted lead from going out without one.
+              stateName: stateNameFromCode(lead.stateCode),
               currency: lead.currency,
               accountManagerId: lead.ownerId,
               notes: lead.requirement,
