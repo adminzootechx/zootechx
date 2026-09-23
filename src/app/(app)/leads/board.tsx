@@ -27,11 +27,26 @@ export interface BoardLead {
 }
 
 /**
- * The pipeline reads left to right, and the two ways out sit at the end.
- * A lead in Won or Lost has stopped moving, so those columns are visually
- * quieter than the ones that still need work.
+ * Three columns, not eight.
+ *
+ * The early statuses share one column because the difference between New and
+ * Qualified is not worth a drag across the screen, and Won, Lost and Dormant
+ * are outcomes rather than stages — a lead sitting in them has stopped moving.
+ * Both are still reachable from the card's menu, which lists every stage.
+ *
+ * `holds` is what the column shows; `dropTo` is what a card dropped on it
+ * becomes.
  */
-const COLUMNS: Array<{ status: LeadStatus; label: string; tone: string }> = [
+const COLUMNS: Array<{
+  label: string; tone: string; dropTo: LeadStatus; holds: LeadStatus[];
+}> = [
+  { label: 'Lead', tone: 'bg-sky-500', dropTo: 'QUALIFIED', holds: ['NEW', 'CONTACTED', 'QUALIFIED'] },
+  { label: 'Negotiation', tone: 'bg-orange-500', dropTo: 'NEGOTIATION', holds: ['NEGOTIATION'] },
+  { label: 'Proposal', tone: 'bg-amber-500', dropTo: 'PROPOSAL_SENT', holds: ['PROPOSAL_SENT'] },
+];
+
+/** Every stage, for the card menu — including the ones with no column. */
+const ALL_STAGES: Array<{ status: LeadStatus; label: string; tone: string }> = [
   { status: 'NEW', label: 'New', tone: 'bg-sky-500' },
   { status: 'CONTACTED', label: 'Contacted', tone: 'bg-indigo-500' },
   { status: 'QUALIFIED', label: 'Qualified', tone: 'bg-violet-500' },
@@ -65,7 +80,8 @@ export function LeadBoard({ leads, canUpdate }: { leads: BoardLead[]; canUpdate:
   );
 
   const [dragging, setDragging] = useState<string | null>(null);
-  const [over, setOver] = useState<LeadStatus | null>(null);
+  // Keyed by column label now that a column is a group rather than one status.
+  const [over, setOver] = useState<string | null>(null);
   const dragged = useRef<string | null>(null);
 
   const scroller = useRef<HTMLDivElement>(null);
@@ -156,27 +172,33 @@ export function LeadBoard({ leads, canUpdate }: { leads: BoardLead[]; canUpdate:
       className="flex gap-3 overflow-x-auto pb-2"
     >
       {COLUMNS.map((column) => {
-        const cards = optimistic.filter((l) => l.status === column.status);
+        const cards = optimistic.filter((l) => column.holds.includes(l.status));
         const total = cards.reduce((sum, c) => sum + Number(c.estimatedValue ?? 0), 0);
 
         return (
           <div
-            key={column.status}
+            key={column.label}
             onDragOver={(e) => {
               if (!canUpdate) return;
               e.preventDefault();
-              setOver(column.status);
+              setOver(column.label);
             }}
-            onDragLeave={() => setOver((s) => (s === column.status ? null : s))}
+            onDragLeave={() => setOver((s) => (s === column.label ? null : s))}
             onDrop={(e) => {
               e.preventDefault();
               setOver(null);
               const id = dragged.current ?? e.dataTransfer.getData('text/plain');
-              if (id) move(id, column.status);
+              if (!id) return;
+              // Already somewhere in this column: dropping it here means
+              // nothing, and quietly promoting a New lead to Qualified because
+              // it was nudged is a change nobody asked for.
+              const lead = optimistic.find((l) => l.id === id);
+              if (lead && column.holds.includes(lead.status)) return;
+              move(id, column.dropTo);
             }}
             className={cn(
               'flex w-[16.5rem] shrink-0 flex-col rounded-xl border bg-muted/30 transition-colors',
-              over === column.status && 'border-primary/60 bg-primary/5'
+              over === column.label && 'border-primary/60 bg-primary/5'
             )}
           >
             <div className="flex items-center gap-2 px-3 py-2.5">
@@ -248,7 +270,7 @@ export function LeadBoard({ leads, canUpdate }: { leads: BoardLead[]; canUpdate:
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
-                            {COLUMNS.filter((c) => c.status !== lead.status).map((c) => (
+                            {ALL_STAGES.filter((c) => c.status !== lead.status).map((c) => (
                               <DropdownMenuItem key={c.status} onClick={() => move(lead.id, c.status)}>
                                 <span className={cn('mr-2 h-2 w-2 rounded-full', c.tone)} />
                                 {c.label}
