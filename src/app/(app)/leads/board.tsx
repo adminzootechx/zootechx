@@ -169,7 +169,7 @@ export function LeadBoard({ leads, canUpdate }: { leads: BoardLead[]; canUpdate:
           stopScroll();
         }
       }}
-      className="flex gap-3 overflow-x-auto pb-2"
+      className="flex min-h-[60vh] items-stretch gap-4 overflow-x-auto pb-2"
     >
       {COLUMNS.map((column) => {
         const cards = optimistic.filter((l) => column.holds.includes(l.status));
@@ -197,7 +197,11 @@ export function LeadBoard({ leads, canUpdate }: { leads: BoardLead[]; canUpdate:
               move(id, column.dropTo);
             }}
             className={cn(
-              'flex w-[16.5rem] shrink-0 flex-col rounded-xl border bg-muted/30 transition-colors',
+              // Three columns share the width rather than sitting at a fixed
+              // 264px with the rest of a wide screen left empty. The min-width
+              // is what makes them scroll sideways on a phone instead of
+              // crushing together.
+              'flex min-w-[16rem] flex-1 flex-col rounded-xl border bg-muted/30 transition-colors',
               over === column.label && 'border-primary/60 bg-primary/5'
             )}
           >
@@ -212,9 +216,9 @@ export function LeadBoard({ leads, canUpdate }: { leads: BoardLead[]; canUpdate:
               )}
             </div>
 
-            <div className="flex min-h-[7rem] flex-col gap-2 px-2 pb-2">
+            <div className="flex flex-1 flex-col gap-2 px-2 pb-2">
               {cards.length === 0 && (
-                <p className="px-1 py-6 text-center text-xs text-muted-foreground">
+                <p className="m-auto px-1 py-6 text-center text-xs text-muted-foreground">
                   {canUpdate ? 'Drop a lead here' : 'Nothing here'}
                 </p>
               )}
