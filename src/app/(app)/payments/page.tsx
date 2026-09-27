@@ -1,11 +1,15 @@
+import type { Prisma } from '@prisma/client';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { CreditCard } from 'lucide-react';
 import { prisma } from '@/lib/db';
 import { requirePagePermission } from '@/lib/session';
+import { matches, searchTerm } from '@/lib/search';
+import { SearchBox } from '@/components/ui/search-box';
 import { scopeFilter } from '@/lib/rbac';
 import { PageHeader } from '@/components/layout/app-shell';
 import { Card, CardContent } from '@/components/ui/card';
+import { ClickableRow } from '@/components/ui/clickable-row';
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
@@ -21,12 +25,24 @@ export const metadata: Metadata = { title: 'Payments' };
 export default async function PaymentsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string }>;
+  searchParams: Promise<{ page?: string; q?: string }>;
 }) {
   const user = await requirePagePermission('payment', 'read');
   const params = await searchParams;
   const { skip, take, page } = paginate(params.page);
-  const where = scopeFilter(user, 'payment');
+  const q = searchTerm(params.q);
+  // The totals above the table follow the search, as they do on Invoices.
+  const where: Prisma.PaymentWhereInput = {
+    AND: [
+      scopeFilter(user, 'payment') as Prisma.PaymentWhereInput,
+      q ? {
+        OR: [
+          { reference: matches(q) }, { notes: matches(q) },
+          { invoice: { number: matches(q) } }, { invoice: { clientName: matches(q) } },
+        ],
+      } : {},
+    ],
+  };
 
   const [payments, total, received, pending] = await Promise.all([
     prisma.payment.findMany({
@@ -74,11 +90,16 @@ export default async function PaymentsPage({
 
       <Card>
         <CardContent className="p-4">
+          <div className="mb-4">
+            <SearchBox placeholder="Search invoice, client or reference…" />
+          </div>
           {payments.length === 0 ? (
             <EmptyState
               icon={CreditCard}
-              title="No payments yet"
-              description="Payments appear here when recorded manually or confirmed by a gateway webhook."
+              title={q ? 'Nothing matches' : 'No payments yet'}
+              description={q
+                ? 'Try a different search.'
+                : 'Payments appear here when recorded manually or confirmed by a gateway webhook.'}
             />
           ) : (
             <>
@@ -96,7 +117,7 @@ export default async function PaymentsPage({
                 </TableHeader>
                 <TableBody>
                   {payments.map((p) => (
-                    <TableRow key={p.id}>
+                    <ClickableRow key={p.id} href={`/invoices/${p.invoice.id}`}>
                       <TableCell data-label="Invoice">
                         <Link href={`/invoices/${p.invoice.id}`} className="font-medium hover:underline">
                           {p.invoice.number}
@@ -123,7 +144,7 @@ export default async function PaymentsPage({
                       <TableCell data-label="Status">
                         <StatusBadge status={p.status} />
                       </TableCell>
-                    </TableRow>
+                    </ClickableRow>
                   ))}
                 </TableBody>
               </Table>

@@ -51,7 +51,7 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     'expense:read', 'expense:create', 'expense:update', 'expense:approve',
     'credential:read', 'credential:reveal',
     'brand:read', 'campaign:read',
-    'user:read', 'user:create', 'user:update',
+    'user:read', 'user:create', 'user:update', 'user:delete',
     'notification:read', 'notification:update',
     'settings:read',
   ],
@@ -64,7 +64,7 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     'sow:read', 'sow:create', 'sow:update', 'sow:send',
     'invoice:read', 'invoice:create', 'invoice:send',
     'payment:read',
-    'task:read', 'task:update',
+    'task:read', 'task:create', 'task:update', 'task:delete',
     'project:read',
     'notification:read', 'notification:update',
   ],
@@ -75,7 +75,7 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     'milestone:read', 'milestone:update',
     'progresslog:read', 'progresslog:create', 'progresslog:update',
     'issue:read', 'issue:create', 'issue:update',
-    'task:read', 'task:update',
+    'task:read', 'task:create', 'task:update', 'task:delete',
     'sow:read',
     'credential:read', 'credential:reveal',
     'client:read',
@@ -88,7 +88,7 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     'campaign:read', 'campaign:create', 'campaign:update',
     'lead:read', 'lead:create', 'lead:comment',
     'client:read',
-    'task:read', 'task:update',
+    'task:read', 'task:create', 'task:update', 'task:delete',
     'credential:read',
     'notification:read', 'notification:update',
   ],
@@ -182,6 +182,9 @@ export function scopeFilter(actor: Actor, resource: Resource): Record<string, un
     case 'SALES':
       if (resource === 'lead') return { ownerId: actor.id };
       if (resource === 'followup') return { assigneeId: actor.id };
+      // Missing until the to-do lists made tasks private: without it a Sales
+      // user saw every task in the company on "My tasks", admins' included.
+      if (resource === 'task') return { assigneeId: actor.id };
       return {};
 
     case 'DEVELOPER':

@@ -50,7 +50,7 @@ export default async function DashboardPage() {
       )}
       {user.role === 'SALES' && <SalesDashboard data={await getSalesDashboard(user)} />}
       {user.role === 'DEVELOPER' && <DeveloperDashboard data={await getDeveloperDashboard(user)} />}
-      {user.role === 'MARKETING' && <MarketingDashboard data={await getMarketingDashboard()} />}
+      {user.role === 'MARKETING' && <MarketingDashboard data={await getMarketingDashboard(user)} />}
     </>
   );
 }

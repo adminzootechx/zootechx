@@ -6,6 +6,7 @@ import { requirePagePermission } from '@/lib/session';
 import { can } from '@/lib/rbac';
 import { PageHeader } from '@/components/layout/app-shell';
 import { Card, CardContent } from '@/components/ui/card';
+import { ClickableRow } from '@/components/ui/clickable-row';
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
@@ -92,7 +93,7 @@ export default async function ClientsPage({
                       c.invoices.reduce((acc, i) => acc + toMinor(i.balanceDue.toString()), 0n)
                     );
                     return (
-                      <TableRow key={c.id}>
+                      <ClickableRow key={c.id} href={`/clients/${c.id}`}>
                         <TableCell data-label="Client">
                           <Link href={`/clients/${c.id}`} className="font-medium hover:underline">
                             {c.name}
@@ -124,7 +125,7 @@ export default async function ClientsPage({
                             <span className="text-muted-foreground">—</span>
                           )}
                         </TableCell>
-                      </TableRow>
+                      </ClickableRow>
                     );
                   })}
                 </TableBody>

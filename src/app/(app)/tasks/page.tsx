@@ -1,7 +1,10 @@
+import type { Prisma } from '@prisma/client';
 import type { Metadata } from 'next';
 import { ListChecks } from 'lucide-react';
 import { prisma } from '@/lib/db';
 import { requirePagePermission } from '@/lib/session';
+import { matches, searchTerm } from '@/lib/search';
+import { SearchBox } from '@/components/ui/search-box';
 import { scopeFilter, can } from '@/lib/rbac';
 import { PageHeader } from '@/components/layout/app-shell';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -20,11 +23,22 @@ const COLUMNS = [
   { status: 'DONE', label: 'Done' },
 ] as const;
 
-export default async function TasksPage() {
+export default async function TasksPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string }>;
+}) {
   const user = await requirePagePermission('task', 'read');
+  const q = searchTerm((await searchParams).q);
 
   const tasks = await prisma.task.findMany({
-    where: { status: { not: 'CANCELLED' }, ...scopeFilter(user, 'task') },
+    where: {
+      AND: [
+        { status: { not: 'CANCELLED' } },
+        scopeFilter(user, 'task') as Prisma.TaskWhereInput,
+        q ? { OR: [{ title: matches(q) }, { description: matches(q) }, { project: { name: matches(q) } }] } : {},
+      ],
+    },
     orderBy: [{ priority: 'desc' }, { dueDate: 'asc' }],
     include: {
       assignee: { select: { name: true } },
@@ -46,9 +60,17 @@ export default async function TasksPage() {
         }
       />
 
+      <div className="mb-4">
+        <SearchBox placeholder="Search tasks…" />
+      </div>
+
       {tasks.length === 0 ? (
         <Card>
-          <EmptyState icon={ListChecks} title="No tasks" description="Nothing is assigned right now." />
+          <EmptyState
+            icon={ListChecks}
+            title={q ? 'Nothing matches' : 'No tasks'}
+            description={q ? 'Try a different search.' : 'Nothing is assigned right now.'}
+          />
         </Card>
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">

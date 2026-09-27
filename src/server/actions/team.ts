@@ -8,8 +8,21 @@ import { hashPassword } from '@/lib/auth';
 import { notify } from '@/lib/notifications';
 import { requestContext, requirePermission } from '@/lib/session';
 import { assignableRoles } from '@/lib/rbac';
-import { userSchema } from '@/lib/validators';
+import { userSchema, updateTeamMemberSchema } from '@/lib/validators';
 import type { ActionResult } from './billing';
+
+/**
+ * True when this user is the only Super admin still able to sign in. Losing
+ * that account — to a suspension, a demotion or a removal — locks everyone out
+ * of the vault, of settings and of this screen, with no way back in through
+ * the app.
+ */
+async function isLastActiveSuperAdmin(userId: string): Promise<boolean> {
+  const others = await prisma.user.count({
+    where: { role: 'SUPER_ADMIN', status: 'ACTIVE', deletedAt: null, id: { not: userId } },
+  });
+  return others === 0;
+}
 
 /**
  * Team accounts.
@@ -56,12 +69,10 @@ export async function createTeamMemberAction(
       where: { email },
       select: { id: true, deletedAt: true },
     });
-    if (existing) {
+    if (existing && !existing.deletedAt) {
       return {
         ok: false,
-        error: existing.deletedAt
-          ? 'An account with that email was removed earlier. Restore it rather than creating a second one.'
-          : 'Someone already has that email address.',
+        error: 'Someone already has that email address.',
         fieldErrors: { email: ['That email is already taken.'] },
       };
     }
@@ -80,31 +91,48 @@ export async function createTeamMemberAction(
       }
     }
 
-    const created = await prisma.user.create({
-      data: {
-        name: d.name.trim(),
-        email,
-        phone: d.phone?.trim() || null,
-        role: d.role,
-        department: d.department?.trim() || null,
-        // Only a portal account is bound to a client; a stray clientId on a
-        // staff account would scope their whole view to that one company.
-        clientId: d.role === 'CLIENT' ? d.clientId! : null,
-        passwordHash: await hashPassword(d.password),
-        status: d.status,
-      },
-      select: { id: true, name: true, email: true, role: true },
-    });
+    const fields = {
+      name: d.name.trim(),
+      phone: d.phone?.trim() || null,
+      role: d.role,
+      department: d.department?.trim() || null,
+      // Only a portal account is bound to a client; a stray clientId on a
+      // staff account would scope their whole view to that one company.
+      clientId: d.role === 'CLIENT' ? d.clientId! : null,
+      passwordHash: await hashPassword(d.password),
+      status: d.status,
+    };
+
+    // The email is unique across removed rows too, so adding someone back is a
+    // restore of their old account — which keeps their history attached —
+    // not a second account. Their old extra grants are dropped: they return
+    // with exactly the role chosen now, not whatever they held before.
+    const restoring = Boolean(existing?.deletedAt);
+    const created = restoring
+      ? await prisma.$transaction(async (tx) => {
+          await tx.permissionGrant.deleteMany({ where: { userId: existing!.id } });
+          return tx.user.update({
+            where: { id: existing!.id },
+            data: { ...fields, deletedAt: null, sudoUntil: null },
+            select: { id: true, name: true, email: true, role: true },
+          });
+        })
+      : await prisma.user.create({
+          data: { ...fields, email },
+          select: { id: true, name: true, email: true, role: true },
+        });
 
     const { ip, userAgent } = await requestContext();
     await audit({
       actorId: actor.id,
       actorEmail: actor.email,
       actorRole: actor.role,
-      action: 'user.create',
+      action: restoring ? 'user.restore' : 'user.create',
       entity: 'user',
       entityId: created.id,
-      summary: `Created ${created.role} account for ${created.email}`,
+      summary: restoring
+        ? `Restored removed account ${created.email} as ${created.role}`
+        : `Created ${created.role} account for ${created.email}`,
       ip,
       userAgent,
     });
@@ -154,18 +182,11 @@ export async function setTeamMemberStatusAction(
       return { ok: false, error: `Your role (${actor.role}) cannot change a ${target.role} account.` };
     }
 
-    // Losing the last active Super admin locks everyone out of the vault, of
-    // settings, and of this screen — with no way back in through the app.
-    if (target.role === 'SUPER_ADMIN' && status === 'SUSPENDED') {
-      const remaining = await prisma.user.count({
-        where: { role: 'SUPER_ADMIN', status: 'ACTIVE', deletedAt: null, id: { not: target.id } },
-      });
-      if (remaining === 0) {
-        return {
-          ok: false,
-          error: 'That is the only active Super admin. Promote someone else first.',
-        };
-      }
+    if (target.role === 'SUPER_ADMIN' && status === 'SUSPENDED' && await isLastActiveSuperAdmin(target.id)) {
+      return {
+        ok: false,
+        error: 'That is the only active Super admin. Promote someone else first.',
+      };
     }
 
     await prisma.user.update({
@@ -189,6 +210,158 @@ export async function setTeamMemberStatusAction(
 
     revalidatePath('/team');
     return { ok: true, data: { id: target.id, status } };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/**
+ * Change a staff member's name, role, department or phone.
+ *
+ * Rank is checked twice: you may only edit someone whose current role you
+ * could have assigned, and only move them to a role you could assign. So a Sub
+ * admin can neither edit a Super admin nor promote anyone to admin. The change
+ * lands on the person's next request, because getCurrentUser reads the role
+ * from the database rather than from the session cookie.
+ */
+export async function updateTeamMemberAction(
+  userId: string,
+  raw: unknown
+): Promise<ActionResult<{ id: string; role: Role }>> {
+  try {
+    const parsed = updateTeamMemberSchema.safeParse(raw);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: 'Check the highlighted fields.',
+        fieldErrors: parsed.error.flatten().fieldErrors,
+      };
+    }
+
+    const actor = await requirePermission('user', 'update');
+    const d = parsed.data;
+
+    // Editing yourself here would let an admin quietly promote or demote their
+    // own account; your own details belong on your account page.
+    if (userId === actor.id) {
+      return { ok: false, error: 'You cannot change your own role here.' };
+    }
+
+    const target = await prisma.user.findFirst({
+      where: { id: userId, deletedAt: null },
+      select: { id: true, email: true, role: true, name: true },
+    });
+    if (!target) return { ok: false, error: 'That account no longer exists.' };
+
+    if (target.role === 'CLIENT') {
+      return { ok: false, error: 'Client portal accounts are tied to a company and cannot be edited here.' };
+    }
+
+    const allowed = assignableRoles(actor.role);
+    if (!allowed.includes(target.role)) {
+      return { ok: false, error: `Your role cannot change a ${target.role} account.` };
+    }
+    if (!allowed.includes(d.role)) {
+      return {
+        ok: false,
+        error: `Your role cannot make someone a ${d.role}.`,
+        fieldErrors: { role: ['You cannot assign this role.'] },
+      };
+    }
+
+    const demotingSuperAdmin = target.role === 'SUPER_ADMIN' && d.role !== 'SUPER_ADMIN';
+    if (demotingSuperAdmin && await isLastActiveSuperAdmin(target.id)) {
+      return { ok: false, error: 'That is the only active Super admin. Promote someone else first.' };
+    }
+
+    const roleChanged = target.role !== d.role;
+
+    await prisma.user.update({
+      where: { id: target.id },
+      data: {
+        name: d.name.trim(),
+        phone: d.phone?.trim() || null,
+        department: d.department?.trim() || null,
+        role: d.role,
+        // Elevated access granted under the old role should not outlive it.
+        ...(roleChanged ? { sudoUntil: null } : {}),
+      },
+    });
+
+    const { ip, userAgent } = await requestContext();
+    await audit({
+      actorId: actor.id,
+      actorEmail: actor.email,
+      actorRole: actor.role,
+      action: roleChanged ? 'user.role_change' : 'user.update',
+      entity: 'user',
+      entityId: target.id,
+      summary: roleChanged
+        ? `Changed ${target.email} from ${target.role} to ${d.role}`
+        : `Updated details for ${target.email}`,
+      ip,
+      userAgent,
+    });
+
+    revalidatePath('/team');
+    return { ok: true, data: { id: target.id, role: d.role } };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/**
+ * Remove someone from the team.
+ *
+ * Removed, not erased: the audit log, the leads they owned and the invoices
+ * they raised all point at this row, so it is marked deleted and suspended
+ * instead. They vanish from the team list and cannot sign in, and adding the
+ * same email again later restores the account rather than failing on it.
+ */
+export async function removeTeamMemberAction(
+  userId: string
+): Promise<ActionResult<{ id: string }>> {
+  try {
+    const actor = await requirePermission('user', 'delete');
+
+    if (userId === actor.id) {
+      return { ok: false, error: 'You cannot remove your own account.' };
+    }
+
+    const target = await prisma.user.findFirst({
+      where: { id: userId, deletedAt: null },
+      select: { id: true, email: true, role: true, name: true },
+    });
+    if (!target) return { ok: false, error: 'That account no longer exists.' };
+
+    if (!assignableRoles(actor.role).includes(target.role)) {
+      return { ok: false, error: `Your role cannot remove a ${target.role} account.` };
+    }
+
+    if (target.role === 'SUPER_ADMIN' && await isLastActiveSuperAdmin(target.id)) {
+      return { ok: false, error: 'That is the only active Super admin. Promote someone else first.' };
+    }
+
+    await prisma.user.update({
+      where: { id: target.id },
+      data: { deletedAt: new Date(), status: 'SUSPENDED', sudoUntil: null },
+    });
+
+    const { ip, userAgent } = await requestContext();
+    await audit({
+      actorId: actor.id,
+      actorEmail: actor.email,
+      actorRole: actor.role,
+      action: 'user.remove',
+      entity: 'user',
+      entityId: target.id,
+      summary: `Removed ${target.role} account ${target.email}`,
+      ip,
+      userAgent,
+    });
+
+    revalidatePath('/team');
+    return { ok: true, data: { id: target.id } };
   } catch (err) {
     return fail(err);
   }

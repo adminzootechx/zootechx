@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import { ShieldAlert, ShieldCheck, ScrollText } from 'lucide-react';
 import { prisma } from '@/lib/db';
 import { requirePagePermission } from '@/lib/session';
+import { matches, searchTerm } from '@/lib/search';
+import { SearchBox } from '@/components/ui/search-box';
 import { verifyAuditChain } from '@/lib/audit';
 import { PageHeader } from '@/components/layout/app-shell';
 import { Card, CardContent } from '@/components/ui/card';
@@ -28,15 +30,17 @@ function actionTone(action: string): 'destructive' | 'warning' | 'success' | 'mu
 export default async function AuditPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string; entity?: string; action?: string }>;
+  searchParams: Promise<{ page?: string; entity?: string; action?: string; q?: string }>;
 }) {
   await requirePagePermission('audit', 'read');
   const params = await searchParams;
   const { skip, take, page } = paginate(params.page, 50);
 
+  const q = searchTerm(params.q);
   const where: Prisma.AuditLogWhereInput = {
     ...(params.entity ? { entity: params.entity } : {}),
     ...(params.action ? { action: { contains: params.action } } : {}),
+    ...(q ? { OR: [{ summary: matches(q) }, { actorEmail: matches(q) }, { action: matches(q) }] } : {}),
   };
 
   const [entries, total, integrity] = await Promise.all([
@@ -87,8 +91,15 @@ export default async function AuditPage({
 
       <Card>
         <CardContent className="p-4">
+          <div className="mb-4">
+            <SearchBox placeholder="Search what happened or who did it…" />
+          </div>
           {entries.length === 0 ? (
-            <EmptyState icon={ScrollText} title="No audit entries" description="Activity will be recorded here." />
+            <EmptyState
+              icon={ScrollText}
+              title={q ? 'Nothing matches' : 'No audit entries'}
+              description={q ? 'Try a different search.' : 'Activity will be recorded here.'}
+            />
           ) : (
             <>
               <Table>

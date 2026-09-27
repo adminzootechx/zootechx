@@ -1,6 +1,6 @@
 import {
-  Bug, Building2, ClipboardList, CreditCard, FolderKanban, KeyRound,
-  LayoutDashboard, ListChecks, Megaphone, Palette, PhoneCall, Receipt,
+  Building2, CalendarDays, ClipboardList, CreditCard, FolderKanban, KeyRound,
+  LayoutDashboard, ListChecks, ListTodo, Megaphone, PhoneCall, Receipt,
   ScrollIcon, ScrollText, Settings, UserCog, Users, Wallet,
   type LucideIcon,
 } from 'lucide-react';
@@ -53,6 +53,10 @@ export const NAV_GROUPS: NavGroup[] = [
         hint: 'Companies you invoice' },
       { label: 'Proposals', href: '/sows', icon: ScrollText, permission: ['sow', 'read'],
         hint: 'Scope and price, sent for signature' },
+      // Each To-do opens on the same permission as its section's first page,
+      // so it never makes a section appear for someone who cannot see it.
+      { label: 'To-do', href: '/todo/sales', icon: ListTodo, permission: ['lead', 'read'],
+        hint: 'What you are working on in sales' },
     ],
   },
   {
@@ -61,10 +65,10 @@ export const NAV_GROUPS: NavGroup[] = [
     children: [
       { label: 'Projects', href: '/projects', icon: FolderKanban, permission: ['project', 'read'],
         hint: 'Work you are building for clients' },
-      { label: 'Issues', href: '/issues', icon: Bug, permission: ['issue', 'read'],
-        hint: 'Bugs and defects to fix' },
       { label: 'Daily logs', href: '/progress-logs', icon: ClipboardList, permission: ['progresslog', 'read'],
         hint: 'What each person did today' },
+      { label: 'To-do', href: '/todo/software', icon: ListTodo, permission: ['project', 'read'],
+        hint: 'What you are working on in software' },
     ],
   },
   {
@@ -77,16 +81,16 @@ export const NAV_GROUPS: NavGroup[] = [
         hint: 'What has actually come in' },
       { label: 'Expenses', href: '/expenses', icon: Wallet, permission: ['expense', 'read'],
         hint: 'What you have spent' },
+      { label: 'To-do', href: '/todo/money', icon: ListTodo, permission: ['invoice', 'read'],
+        hint: 'What you are working on in money' },
     ],
   },
   {
     label: 'Marketing',
     icon: Megaphone,
     children: [
-      { label: 'Campaigns', href: '/marketing/campaigns', icon: Megaphone, permission: ['campaign', 'read'],
-        hint: 'Ads running, and what they cost' },
-      { label: 'Brands', href: '/marketing/brands', icon: Palette, permission: ['brand', 'read'],
-        hint: 'Who you run campaigns for' },
+      { label: 'Calendar', href: '/todo/marketing', icon: CalendarDays, permission: ['campaign', 'read'],
+        hint: 'The marketing team’s work, day by day' },
     ],
   },
   {
@@ -102,7 +106,7 @@ export const NAV_GROUPS: NavGroup[] = [
     children: [
       { label: 'Team', href: '/team', icon: UserCog, permission: ['user', 'read'],
         hint: 'Who can sign in, and what they can see' },
-      { label: 'Passwords', href: '/vault', icon: KeyRound, permission: ['credential', 'read'],
+      { label: 'Vault', href: '/vault', icon: KeyRound, permission: ['credential', 'read'],
         hint: 'Shared logins and keys, encrypted' },
       { label: 'Activity log', href: '/audit', icon: ScrollIcon, permission: ['audit', 'read'],
         hint: 'Every change, and who made it' },
@@ -117,7 +121,7 @@ export const DASHBOARD_TITLES: Record<string, { title: string; subtitle: string 
   SUPER_ADMIN: { title: 'Command Centre', subtitle: 'Full operational view across every department' },
   SUB_ADMIN: { title: 'Operations Desk', subtitle: 'Day-to-day delivery, billing and team throughput' },
   SALES: { title: 'Sales Radar', subtitle: 'Your pipeline, follow-ups and conversions' },
-  DEVELOPER: { title: 'Dev Pulse', subtitle: 'Your projects, issues and delivery status' },
-  MARKETING: { title: 'Marketing Overview', subtitle: 'Campaign performance, spend and brand pipeline' },
+  DEVELOPER: { title: 'Dev Pulse', subtitle: 'Your projects, to-dos and delivery status' },
+  MARKETING: { title: 'Marketing Overview', subtitle: 'Your calendar: what is planned, what is late, what got done' },
   CLIENT: { title: 'Client Portal', subtitle: 'Your projects, documents and invoices' },
 };

@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/toast';
 import { updateLeadAction } from '@/server/actions/crm';
 import { cn } from '@/lib/utils';
+import { rowLinkHandlers } from '@/components/ui/clickable-row';
 import type { LeadStatus } from '@prisma/client';
 
 export interface BoardLead {
@@ -238,9 +239,12 @@ export function LeadBoard({ leads, canUpdate }: { leads: BoardLead[]; canUpdate:
                       e.dataTransfer.effectAllowed = 'move';
                     }}
                     onDragEnd={() => { dragged.current = null; setDragging(null); }}
+                    // A click opens the lead; a drag moves it. The browser never
+                    // fires a click at the end of a drag, so the two cannot clash.
+                    {...rowLinkHandlers(router, `/leads/${lead.id}`)}
                     className={cn(
-                      'group rounded-lg border bg-background p-2.5 shadow-sm transition-opacity',
-                      canUpdate && 'cursor-grab active:cursor-grabbing',
+                      'group rounded-lg border bg-background p-2.5 shadow-sm transition-opacity hover:border-foreground/20',
+                      canUpdate ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer',
                       dragging === lead.id && 'opacity-40'
                     )}
                   >

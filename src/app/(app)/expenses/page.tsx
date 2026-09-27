@@ -1,7 +1,10 @@
+import type { Prisma } from '@prisma/client';
 import type { Metadata } from 'next';
 import { Wallet } from 'lucide-react';
 import { prisma } from '@/lib/db';
 import { requirePagePermission } from '@/lib/session';
+import { matches, searchTerm } from '@/lib/search';
+import { SearchBox } from '@/components/ui/search-box';
 import { can } from '@/lib/rbac';
 import { PageHeader } from '@/components/layout/app-shell';
 import { Card, CardContent } from '@/components/ui/card';
@@ -23,15 +26,20 @@ export const metadata: Metadata = { title: 'Expenses' };
 export default async function ExpensesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string }>;
+  searchParams: Promise<{ page?: string; q?: string }>;
 }) {
   const user = await requirePagePermission('expense', 'read');
   const params = await searchParams;
   const { skip, take, page } = paginate(params.page);
   const fy = fiscalYearFor();
+  const q = searchTerm(params.q);
+  const where: Prisma.ExpenseWhereInput = q
+    ? { OR: [{ title: matches(q) }, { vendor: matches(q) }, { notes: matches(q) }] }
+    : {};
 
   const [expenses, total, fyTotal, itcTotal] = await Promise.all([
     prisma.expense.findMany({
+      where,
       orderBy: { expenseDate: 'desc' },
       skip,
       take,
@@ -40,7 +48,7 @@ export default async function ExpensesPage({
         project: { select: { id: true, name: true } },
       },
     }),
-    prisma.expense.count(),
+    prisma.expense.count({ where }),
     prisma.expense.aggregate({
       where: { expenseDate: { gte: fy.start }, status: { in: ['APPROVED', 'REIMBURSED'] } },
       _sum: { amount: true },
@@ -78,8 +86,15 @@ export default async function ExpensesPage({
 
       <Card>
         <CardContent className="p-4">
+          <div className="mb-4">
+            <SearchBox placeholder="Search title, vendor or notes…" />
+          </div>
           {expenses.length === 0 ? (
-            <EmptyState icon={Wallet} title="No expenses" description="Log operational costs to track profitability." />
+            <EmptyState
+              icon={Wallet}
+              title={q ? 'Nothing matches' : 'No expenses'}
+              description={q ? 'Try a different search.' : 'Log operational costs to track profitability.'}
+            />
           ) : (
             <>
               <Table>

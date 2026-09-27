@@ -5,11 +5,11 @@ import { prisma } from '@/lib/db';
 import { audit } from '@/lib/audit';
 import { notify } from '@/lib/notifications';
 import { requirePermission, requestContext } from '@/lib/session';
-import { scopeFilter } from '@/lib/rbac';
+import { can, scopeFilter } from '@/lib/rbac';
 import { normaliseEmail, normalisePhoneDigits } from '@/lib/utils';
 import {
   leadSchema, leadBaseSchema, leadNoteSchema, clientSchema, followUpSchema, taskSchema,
-  projectSchema, progressLogSchema, issueSchema, expenseSchema,
+  projectSchema, progressLogSchema, expenseSchema,
 } from '@/lib/validators';
 import type { ActionResult } from './billing';
 
@@ -637,60 +637,6 @@ export async function createProgressLogAction(raw: unknown): Promise<ActionResul
   }
 }
 
-export async function createIssueAction(raw: unknown): Promise<ActionResult> {
-  try {
-    const parsed = issueSchema.safeParse(raw);
-    if (!parsed.success) {
-      return { ok: false, error: 'Check the highlighted fields.', fieldErrors: parsed.error.flatten().fieldErrors };
-    }
-
-    const user = await requirePermission('issue', 'create');
-    const d = parsed.data;
-
-    const project = await prisma.project.findUniqueOrThrow({
-      where: { id: d.projectId },
-      select: { code: true },
-    });
-    const count = await prisma.issue.count({ where: { projectId: d.projectId } });
-
-    await prisma.issue.create({
-      data: {
-        projectId: d.projectId,
-        key: `${project.code.split('-')[0]}-${String(count + 101)}`,
-        title: d.title, description: d.description,
-        severity: d.severity, stepsToReproduce: d.stepsToReproduce,
-        environment: d.environment,
-        reporterId: user.id, assigneeId: d.assigneeId || null,
-      },
-    });
-
-    revalidatePath('/issues');
-    return { ok: true };
-  } catch (err) {
-    return fail(err);
-  }
-}
-
-export async function updateIssueStatusAction(
-  id: string,
-  status: 'OPEN' | 'TRIAGED' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED' | 'WONT_FIX'
-): Promise<ActionResult> {
-  try {
-    await requirePermission('issue', 'update');
-    await prisma.issue.update({
-      where: { id },
-      data: {
-        status,
-        resolvedAt: status === 'RESOLVED' || status === 'CLOSED' ? new Date() : null,
-      },
-    });
-    revalidatePath('/issues');
-    return { ok: true };
-  } catch (err) {
-    return fail(err);
-  }
-}
-
 // ---------- Tasks ----------
 
 export async function createTaskAction(raw: unknown): Promise<ActionResult> {
@@ -736,11 +682,15 @@ export async function updateTaskStatusAction(
   status: 'TODO' | 'IN_PROGRESS' | 'BLOCKED' | 'REVIEW' | 'DONE' | 'CANCELLED'
 ): Promise<ActionResult> {
   try {
-    await requirePermission('task', 'update');
-    await prisma.task.update({
-      where: { id },
+    const user = await requirePermission('task', 'update');
+    // task:update is held org-wide by every staff role, so on its own it would
+    // let anyone change anyone's task by id. Only an admin moves other
+    // people's; everyone else, the tasks assigned to them.
+    const { count } = await prisma.task.updateMany({
+      where: { id, ...(can(user, 'task', 'assign') ? {} : { assigneeId: user.id }) },
       data: { status, completedAt: status === 'DONE' ? new Date() : null },
     });
+    if (count === 0) return { ok: false, error: 'That task no longer exists.' };
     revalidatePath('/tasks');
     revalidatePath('/dashboard');
     return { ok: true };

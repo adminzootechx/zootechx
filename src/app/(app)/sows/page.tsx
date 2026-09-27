@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import type { Prisma } from '@prisma/client';
 import Link from 'next/link';
 import { ScrollText } from 'lucide-react';
 import { prisma } from '@/lib/db';
@@ -6,6 +7,7 @@ import { requirePagePermission } from '@/lib/session';
 import { scopeFilter } from '@/lib/rbac';
 import { PageHeader } from '@/components/layout/app-shell';
 import { Card, CardContent } from '@/components/ui/card';
+import { ClickableRow } from '@/components/ui/clickable-row';
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
@@ -18,18 +20,32 @@ import Link2 from 'next/link';
 import { formatMoney } from '@/lib/billing/money';
 import { formatDate, paginate, pageCount } from '@/lib/utils';
 import { sowParty } from '@/lib/sow/party';
+import { matches, searchTerm } from '@/lib/search';
+import { SearchBox } from '@/components/ui/search-box';
 
 export const metadata: Metadata = { title: 'Proposals' };
 
 export default async function SowsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string }>;
+  searchParams: Promise<{ page?: string; q?: string }>;
 }) {
   const user = await requirePagePermission('sow', 'read');
   const params = await searchParams;
   const { skip, take, page } = paginate(params.page);
-  const where = scopeFilter(user, 'sow');
+  const q = searchTerm(params.q);
+  const where: Prisma.SowWhereInput = {
+    AND: [
+      scopeFilter(user, 'sow') as Prisma.SowWhereInput,
+      q ? {
+        OR: [
+          { number: matches(q) }, { title: matches(q) },
+          { client: { name: matches(q) } },
+          { lead: { name: matches(q) } }, { lead: { company: matches(q) } },
+        ],
+      } : {},
+    ],
+  };
 
   const [sows, total] = await Promise.all([
     prisma.sow.findMany({
@@ -63,11 +79,16 @@ export default async function SowsPage({
 
       <Card>
         <CardContent className="p-4">
+          <div className="mb-4">
+            <SearchBox placeholder="Search number, title or client…" />
+          </div>
           {sows.length === 0 ? (
             <EmptyState
               icon={ScrollText}
-              title="No proposals yet"
-              description="Write up what you will do and what it costs, then send it for signature."
+              title={q ? 'Nothing matches' : 'No proposals yet'}
+              description={q
+                ? 'Try a different search.'
+                : 'Write up what you will do and what it costs, then send it for signature.'}
             />
           ) : (
             <>
@@ -84,7 +105,7 @@ export default async function SowsPage({
                 </TableHeader>
                 <TableBody>
                   {sows.map((sow) => (
-                    <TableRow key={sow.id}>
+                    <ClickableRow key={sow.id} href={`/sows/${sow.id}`}>
                       <TableCell data-label="Number">
                         <Link href={`/sows/${sow.id}`} className="font-medium hover:underline">
                           {sow.number}
@@ -107,7 +128,7 @@ export default async function SowsPage({
                       <TableCell data-label="Status">
                         <StatusBadge status={sow.status} />
                       </TableCell>
-                    </TableRow>
+                    </ClickableRow>
                   ))}
                 </TableBody>
               </Table>

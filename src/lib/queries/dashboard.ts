@@ -1,8 +1,9 @@
-import { Prisma } from '@prisma/client';
+import { Prisma, type TaskStatus } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { fiscalYearFor } from '@/lib/billing/fiscal-year';
 import { toMinor, toNumber } from '@/lib/billing/money';
 import type { CurrentUser } from '@/lib/session';
+import { dateToDay, dayToDate, shiftDay, todayInIndia } from '@/lib/todo';
 
 /**
  * Dashboard aggregates.
@@ -22,7 +23,7 @@ export async function getAdminDashboard() {
 
   const [
     invoiceAgg, paidAgg, overdue, outstandingRows, leadCounts,
-    activeProjects, openIssues, overdueFollowUps, expenseAgg,
+    activeProjects, openTodos, overdueFollowUps, expenseAgg,
     recentInvoices, pipelineRows, monthlyRows,
   ] = await Promise.all([
     prisma.invoice.aggregate({
@@ -40,7 +41,7 @@ export async function getAdminDashboard() {
     }),
     prisma.lead.groupBy({ by: ['status'], where: { deletedAt: null }, _count: true }),
     prisma.project.count({ where: { status: { in: ['PLANNING', 'IN_PROGRESS', 'QA'] } } }),
-    prisma.issue.count({ where: { status: { in: ['OPEN', 'TRIAGED', 'IN_PROGRESS'] } } }),
+    prisma.task.count({ where: { status: { notIn: ['DONE', 'CANCELLED'] } } }),
     prisma.followUp.count({ where: { status: 'PENDING', dueAt: { lt: now } } }),
     prisma.expense.aggregate({
       where: { expenseDate: { gte: fy.start }, status: { in: ['APPROVED', 'REIMBURSED'] } },
@@ -108,7 +109,7 @@ export async function getAdminDashboard() {
     conversionRate: totalLeads > 0 ? (won / totalLeads) * 100 : 0,
     pipelineValue: sumDecimals(pipelineRows, 'estimatedValue'),
     activeProjects,
-    openIssues,
+    openTodos,
     overdueFollowUps,
     recentInvoices: recentInvoices.map((i) => ({ ...i, total: i.total.toString() })),
     revenueSeries,
@@ -174,23 +175,18 @@ export async function getDeveloperDashboard(user: CurrentUser) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
-  const [projects, openIssues, tasks, loggedToday, weekHours] = await Promise.all([
+  const [projects, openTodos, tasks, loggedToday, weekHours] = await Promise.all([
     prisma.project.findMany({
       where: { members: { some: { userId: user.id } }, status: { notIn: ['CLOSED', 'CANCELLED'] } },
       orderBy: { targetEndDate: 'asc' },
       include: {
         client: { select: { name: true } },
-        _count: {
-          select: {
-            milestones: true,
-            issues: { where: { status: { in: ['OPEN', 'TRIAGED', 'IN_PROGRESS'] } } },
-          },
-        },
+        _count: { select: { milestones: true } },
       },
       take: 10,
     }),
-    prisma.issue.count({
-      where: { assigneeId: user.id, status: { in: ['OPEN', 'TRIAGED', 'IN_PROGRESS'] } },
+    prisma.task.count({
+      where: { assigneeId: user.id, status: { notIn: ['DONE', 'CANCELLED'] } },
     }),
     prisma.task.findMany({
       where: { assigneeId: user.id, status: { notIn: ['DONE', 'CANCELLED'] } },
@@ -207,7 +203,7 @@ export async function getDeveloperDashboard(user: CurrentUser) {
 
   return {
     projects,
-    openIssues,
+    openTodos,
     tasks,
     hasLoggedToday: Boolean(loggedToday),
     weekHours: Number(weekHours._sum.hoursSpent ?? 0),
@@ -215,31 +211,39 @@ export async function getDeveloperDashboard(user: CurrentUser) {
   };
 }
 
-export async function getMarketingDashboard() {
-  const [campaigns, brands, syncedLeads] = await Promise.all([
-    prisma.campaign.findMany({
-      where: { status: { in: ['ACTIVE', 'PAUSED'] } },
-      include: { brand: { select: { name: true } }, _count: { select: { leads: true } } },
-      orderBy: { spend: 'desc' },
-      take: 10,
+/**
+ * A marketer's own calendar at a glance. Private like the calendar itself:
+ * this is their work, not the team's.
+ */
+export async function getMarketingDashboard(user: CurrentUser) {
+  const today = todayInIndia();
+  const pivot = dayToDate(today);
+  const weekEnd = dayToDate(shiftDay(today, 6));
+  const monthStart = new Date(`${today.slice(0, 7)}-01T00:00:00.000Z`);
+  const open = { department: 'marketing', assigneeId: user.id, status: { notIn: ['DONE', 'CANCELLED'] as TaskStatus[] } };
+
+  const [upcoming, thisWeek, overdue, doneThisMonth, syncedLeads] = await Promise.all([
+    prisma.task.findMany({
+      where: { ...open, dueDate: { gte: pivot } },
+      orderBy: { dueDate: 'asc' },
+      take: 8,
+      select: { id: true, title: true, dueDate: true },
     }),
-    prisma.brand.count(),
+    prisma.task.count({ where: { ...open, dueDate: { gte: pivot, lte: weekEnd } } }),
+    prisma.task.count({ where: { ...open, dueDate: { lt: pivot } } }),
+    prisma.task.count({
+      where: { department: 'marketing', assigneeId: user.id, status: 'DONE', completedAt: { gte: monthStart } },
+    }),
     prisma.lead.count({ where: { source: { in: ['META_ADS', 'GOOGLE_ADS', 'LINKEDIN'] } } }),
   ]);
 
-  const totalSpend = sumDecimals(campaigns, 'spend');
-  const totalRevenue = sumDecimals(campaigns, 'revenue');
-  const totalBudget = sumDecimals(campaigns, 'budget');
-
   return {
-    campaigns,
-    brands,
+    upcoming: upcoming.map((t) => ({ id: t.id, title: t.title, day: dateToDay(t.dueDate!) })),
+    thisWeek,
+    overdue,
+    doneThisMonth,
     syncedLeads,
-    totalSpend,
-    totalRevenue,
-    totalBudget,
-    roas: totalSpend > 0 ? totalRevenue / totalSpend : 0,
-    activeCampaigns: campaigns.filter((c) => c.status === 'ACTIVE').length,
+    today,
   };
 }
 
@@ -268,7 +272,6 @@ export async function getDepartmentPanels() {
   // arrays, and a readonly tuple will not satisfy it.
   const OPEN_LEAD: Prisma.EnumLeadStatusFilter = { notIn: ['WON', 'LOST', 'DORMANT'] };
   const LIVE_PROJECT: Prisma.EnumProjectStatusFilter = { notIn: ['CLOSED', 'CANCELLED'] };
-  const OPEN_ISSUE: Prisma.EnumIssueStatusFilter = { in: ['OPEN', 'TRIAGED', 'IN_PROGRESS'] };
 
   const [sales, developers, marketers] = await Promise.all([
     prisma.user.findMany({
@@ -290,8 +293,8 @@ export async function getDepartmentPanels() {
 
   const [
     openLeads, pipeline, overdueFollowUps, wonThisMonth, strayLeads,
-    memberships, openIssues, weekHours, loggedToday, unstaffedProjects,
-    campaigns, brands,
+    memberships, openTodos, weekHours, loggedToday, unstaffedProjects,
+    marketingTodos,
   ] = await Promise.all([
     prisma.lead.groupBy({
       by: ['ownerId'], where: { deletedAt: null, status: OPEN_LEAD }, _count: true,
@@ -317,8 +320,8 @@ export async function getDepartmentPanels() {
       where: { project: { status: LIVE_PROJECT } },
       select: { userId: true, project: { select: { name: true, progressPct: true } } },
     }),
-    prisma.issue.groupBy({
-      by: ['assigneeId'], where: { status: OPEN_ISSUE }, _count: true,
+    prisma.task.groupBy({
+      by: ['assigneeId'], where: { status: { notIn: ['DONE', 'CANCELLED'] } }, _count: true,
     }),
     prisma.progressLog.groupBy({
       by: ['authorId'], where: { logDate: { gte: weekAgo } }, _sum: { hoursSpent: true },
@@ -332,15 +335,10 @@ export async function getDepartmentPanels() {
         OR: [{ members: { none: {} } }, { members: { none: { userId: { in: devIds.length ? devIds : ['__none__'] } } } }],
       },
     }),
-    prisma.campaign.findMany({
-      where: { status: { in: ['ACTIVE', 'PAUSED'] } },
-      select: {
-        status: true, spend: true, budget: true, revenue: true,
-        brand: { select: { ownerId: true } },
-        _count: { select: { leads: true } },
-      },
+    prisma.task.findMany({
+      where: { department: 'marketing', status: { not: 'CANCELLED' } },
+      select: { assigneeId: true, status: true, dueDate: true, completedAt: true },
     }),
-    prisma.brand.findMany({ select: { id: true, ownerId: true } }),
   ]);
 
   const count = (rows: Array<{ _count: number }>, key: string, id: string) =>
@@ -371,27 +369,25 @@ export async function getDepartmentPanels() {
       avgProgress: mine.length
         ? Math.round(mine.reduce((a, m) => a + m.project.progressPct, 0) / mine.length)
         : 0,
-      openIssues: count(openIssues, 'assigneeId', u.id),
+      openTodos: count(openTodos, 'assigneeId', u.id),
       weekHours: Number(weekHours.find((h) => h.authorId === u.id)?._sum.hoursSpent ?? 0),
       loggedToday: todayAuthors.has(u.id),
     };
   });
 
-  const brandOwner = new Map(brands.map((b) => [b.id, b.ownerId]));
+  // Calendar days are stored at 12:00 UTC, so comparing against today's
+  // 12:00 UTC puts something due today in "planned", not "overdue".
+  const pivot = dayToDate(todayInIndia());
+  const monthStart = new Date(`${todayInIndia().slice(0, 7)}-01T00:00:00.000Z`);
   const marketingRows = marketers.map((u) => {
-    const mine = campaigns.filter((c) => c.brand.ownerId === u.id);
-    const spend = mine.reduce((a, c) => a + toMinor(c.spend.toString()), 0n);
-    const budget = mine.reduce((a, c) => a + toMinor(c.budget.toString()), 0n);
-    const revenue = mine.reduce((a, c) => a + toMinor(c.revenue.toString()), 0n);
+    const mine = marketingTodos.filter((t) => t.assigneeId === u.id);
+    const open = mine.filter((t) => t.status !== 'DONE' && t.dueDate);
     return {
       id: u.id,
       name: u.name,
-      activeCampaigns: mine.filter((c) => c.status === 'ACTIVE').length,
-      totalCampaigns: mine.length,
-      spend: toNumber(spend),
-      budget: toNumber(budget),
-      roas: spend > 0n ? toNumber(revenue) / toNumber(spend) : 0,
-      leads: mine.reduce((a, c) => a + c._count.leads, 0),
+      planned: open.filter((t) => t.dueDate! >= pivot).length,
+      overdue: open.filter((t) => t.dueDate! < pivot).length,
+      doneThisMonth: mine.filter((t) => t.status === 'DONE' && t.completedAt && t.completedAt >= monthStart).length,
     };
   });
 

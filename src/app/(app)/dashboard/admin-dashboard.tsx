@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import {
-  AlertTriangle, Bug, FolderKanban, IndianRupee, MoveUpRight,
+  AlertTriangle, FolderKanban, IndianRupee, ListTodo, MoveUpRight,
   PhoneCall, Receipt, TrendingUp, Users, Wallet,
 } from 'lucide-react';
 import { CapsuleChart } from '@/components/dashboard/capsule-chart';
@@ -338,12 +338,12 @@ function DeliveryView({ data, departments }: { data: Data; departments: Departme
           tone="highlight"
         />
         <BatteryStat
-          label="Open issues"
-          icon={Bug}
-          value={String(data.openIssues)}
-          percent={data.openIssues > 0 ? 100 : 0}
-          hint={data.openIssues > 0 ? 'Waiting on a developer' : 'Nothing open'}
-          href="/issues"
+          label="Open to-dos"
+          icon={ListTodo}
+          value={String(data.openTodos)}
+          percent={data.openTodos > 0 ? 100 : 0}
+          hint={data.openTodos > 0 ? 'Across every team’s list' : 'Nothing open'}
+          href="/tasks"
         />
         <BatteryStat
           label="Overdue follow-ups"

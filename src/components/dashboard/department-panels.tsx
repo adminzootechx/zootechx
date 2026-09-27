@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import {
-  AlertTriangle, Bug, Clock, FolderKanban, Megaphone,
-  PenLine, PhoneCall, Target, TrendingUp, Users,
+  AlertTriangle, CalendarDays, CheckCircle2, Clock, FolderKanban, ListTodo, Megaphone,
+  PenLine, PhoneCall, Target, Users,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -86,7 +86,7 @@ function SalesPanel({ data }: { data: Data['sales'] }) {
 
 function SoftwarePanel({ data }: { data: Data['software'] }) {
   const totalProjects = new Set(data.rows.flatMap((r) => r.projectNames)).size;
-  const totalIssues = data.rows.reduce((a, r) => a + r.openIssues, 0);
+  const totalTodos = data.rows.reduce((a, r) => a + r.openTodos, 0);
   const missingLogs = data.rows.filter((r) => !r.loggedToday).length;
 
   return (
@@ -95,7 +95,7 @@ function SoftwarePanel({ data }: { data: Data['software'] }) {
       icon={FolderKanban}
       href="/projects"
       headline={`${totalProjects} active project${totalProjects === 1 ? '' : 's'}`}
-      alert={totalIssues > 0 ? `${totalIssues} open issue${totalIssues === 1 ? '' : 's'}` : undefined}
+      alert={totalTodos > 0 ? `${totalTodos} open to-do${totalTodos === 1 ? '' : 's'}` : undefined}
       empty={data.rows.length === 0 ? 'No developers yet.' : undefined}
     >
       {data.rows.map((person) => (
@@ -106,9 +106,9 @@ function SoftwarePanel({ data }: { data: Data['software'] }) {
             detail={person.projects > 0 ? `${person.avgProgress}% avg` : undefined}
           />
           <Metric
-            icon={Bug}
-            label={person.openIssues > 0 ? `${person.openIssues} issue${person.openIssues === 1 ? '' : 's'}` : 'no open issues'}
-            tone={person.openIssues > 2 ? 'danger' : person.openIssues > 0 ? 'warn' : 'ok'}
+            icon={ListTodo}
+            label={person.openTodos > 0 ? `${person.openTodos} to-do${person.openTodos === 1 ? '' : 's'}` : 'nothing open'}
+            tone={person.openTodos > 5 ? 'danger' : person.openTodos > 0 ? 'warn' : 'ok'}
           />
           <Metric icon={Clock} label={`${person.weekHours.toFixed(1)}h this week`} />
           {!person.loggedToday && (
@@ -143,53 +143,29 @@ function SoftwarePanel({ data }: { data: Data['software'] }) {
 // ---------- Marketing ----------
 
 function MarketingPanel({ data }: { data: Data['marketing'] }) {
-  const totalActive = data.rows.reduce((a, r) => a + r.activeCampaigns, 0);
-  const overspending = data.rows.filter((r) => r.budget > 0 && r.spend > r.budget * 0.9).length;
+  const planned = data.rows.reduce((a, r) => a + r.planned, 0);
+  const overdue = data.rows.reduce((a, r) => a + r.overdue, 0);
 
   return (
     <Panel
       title="Marketing"
       icon={Megaphone}
-      href="/marketing/campaigns"
-      headline={`${totalActive} live campaign${totalActive === 1 ? '' : 's'}`}
-      alert={overspending > 0
-        ? `${overspending} over 90% of budget`
-        : undefined}
+      href="/todo/marketing"
+      headline={`${planned} planned on the calendar`}
+      alert={overdue > 0 ? `${overdue} past their date` : undefined}
       empty={data.rows.length === 0 ? 'No marketing users yet.' : undefined}
     >
-      {data.rows.map((person) => {
-        const pacing = person.budget > 0 ? (person.spend / person.budget) * 100 : 0;
-        return (
-          <PersonRow key={person.id} name={person.name}>
-            <Metric
-              icon={Megaphone}
-              label={`${person.activeCampaigns} live`}
-              detail={person.totalCampaigns > person.activeCampaigns
-                ? `${person.totalCampaigns - person.activeCampaigns} paused`
-                : undefined}
-            />
-            <Metric
-              icon={Target}
-              label={formatMoney(person.spend, 'INR', { compact: true })}
-              detail={person.budget > 0 ? `${pacing.toFixed(0)}% of budget` : undefined}
-              tone={pacing > 90 ? 'danger' : pacing > 75 ? 'warn' : undefined}
-            />
-            <Metric
-              icon={TrendingUp}
-              label={`${person.roas.toFixed(2)}× return`}
-              tone={person.roas >= 2 ? 'ok' : person.roas >= 1 ? 'warn' : 'danger'}
-            />
-            {person.leads > 0 && <Badge variant="secondary">{person.leads} leads synced</Badge>}
-            {person.budget > 0 && (
-              <Progress
-                value={Math.min(pacing, 100)}
-                className="mt-1.5 h-1"
-                indicatorClassName={pacing > 90 ? 'bg-destructive' : undefined}
-              />
-            )}
-          </PersonRow>
-        );
-      })}
+      {data.rows.map((person) => (
+        <PersonRow key={person.id} name={person.name}>
+          <Metric icon={CalendarDays} label={`${person.planned} planned`} />
+          <Metric
+            icon={AlertTriangle}
+            label={person.overdue > 0 ? `${person.overdue} overdue` : 'nothing overdue'}
+            tone={person.overdue > 0 ? 'danger' : 'ok'}
+          />
+          <Metric icon={CheckCircle2} label={`${person.doneThisMonth} done this month`} tone="ok" />
+        </PersonRow>
+      ))}
     </Panel>
   );
 }

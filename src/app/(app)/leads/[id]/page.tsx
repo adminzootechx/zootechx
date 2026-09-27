@@ -191,11 +191,11 @@ export default async function LeadDetail({ params }: { params: Promise<{ id: str
                   {formatMoney(lead.estimatedValue.toString(), lead.currency)}
                 </Row>
               )}
+              {/* Plain text: the campaign pages are gone, but which ad a lead
+                  came from is still worth knowing. */}
               {lead.campaign && (
                 <Row icon={Target} label="Source campaign">
-                  <Link href={`/marketing/campaigns/${lead.campaign.id}`} className="hover:underline">
-                    {lead.campaign.name}
-                  </Link>
+                  {lead.campaign.name}
                 </Row>
               )}
               {lead.convertedClient && (

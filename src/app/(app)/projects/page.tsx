@@ -1,11 +1,15 @@
+import type { Prisma } from '@prisma/client';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { FolderKanban } from 'lucide-react';
 import { prisma } from '@/lib/db';
 import { requirePagePermission } from '@/lib/session';
 import { scopeFilter, can } from '@/lib/rbac';
+import { matches, searchTerm } from '@/lib/search';
+import { SearchBox } from '@/components/ui/search-box';
 import { PageHeader } from '@/components/layout/app-shell';
 import { Card, CardContent } from '@/components/ui/card';
+import { Clickable } from '@/components/ui/clickable-row';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Progress } from '@/components/ui/misc';
 import { Badge } from '@/components/ui/badge';
@@ -19,12 +23,18 @@ export const metadata: Metadata = { title: 'Projects' };
 export default async function ProjectsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string; new?: string; sow?: string }>;
+  searchParams: Promise<{ page?: string; new?: string; sow?: string; q?: string }>;
 }) {
   const user = await requirePagePermission('project', 'read');
   const params = await searchParams;
   const { skip, take, page } = paginate(params.page);
-  const where = scopeFilter(user, 'project');
+  const q = searchTerm(params.q);
+  const where: Prisma.ProjectWhereInput = {
+    AND: [
+      scopeFilter(user, 'project') as Prisma.ProjectWhereInput,
+      q ? { OR: [{ name: matches(q) }, { code: matches(q) }, { client: { name: matches(q) } }] } : {},
+    ],
+  };
 
   // Only two roles can create, so the pickers are only worth loading for them.
   const mayCreate = can(user, 'project', 'create');
@@ -39,12 +49,7 @@ export default async function ProjectsPage({
         client: { select: { id: true, name: true } },
         leadDev: { select: { name: true } },
         members: { select: { user: { select: { name: true } } } },
-        _count: {
-          select: {
-            milestones: true,
-            issues: { where: { status: { in: ['OPEN', 'TRIAGED', 'IN_PROGRESS'] } } },
-          },
-        },
+        _count: { select: { milestones: true } },
       },
     }),
     prisma.project.count({ where }),
@@ -78,7 +83,7 @@ export default async function ProjectsPage({
     <>
       <PageHeader
         title="Projects"
-        subtitle="Delivery status, milestones and open issues. Progress is derived from milestone completion."
+        subtitle="Delivery status and milestones. Progress is derived from milestone completion."
         action={
           mayCreate ? (
             <NewProjectDialog
@@ -102,13 +107,19 @@ export default async function ProjectsPage({
         }
       />
 
+      <div className="mb-4">
+        <SearchBox placeholder="Search name, code or client…" />
+      </div>
+
       {projects.length === 0 ? (
         <Card>
           <EmptyState
             icon={FolderKanban}
-            title="No projects"
+            title={q ? 'Nothing matches' : 'No projects'}
             description={
-              user.role === 'DEVELOPER'
+              q
+                ? 'Try a different search.'
+                : user.role === 'DEVELOPER'
                 ? 'You are not assigned to any projects yet.'
                 : mayCreate
                   ? 'Start one from a signed proposal, or create a standalone project.'
@@ -120,7 +131,8 @@ export default async function ProjectsPage({
         <>
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {projects.map((p) => (
-              <Card key={p.id}>
+              <Clickable key={p.id} href={`/projects/${p.id}`} className="h-full">
+              <Card className="h-full transition-colors hover:border-foreground/20">
                 <CardContent className="p-4">
                   <div className="mb-2 flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -145,9 +157,6 @@ export default async function ProjectsPage({
 
                   <div className="flex flex-wrap items-center gap-1.5 text-xs">
                     <Badge variant="muted">{p._count.milestones} milestones</Badge>
-                    {p._count.issues > 0 && (
-                      <Badge variant="destructive">{p._count.issues} open issues</Badge>
-                    )}
                     <StatusBadge status={p.priority} />
                   </div>
 
@@ -157,6 +166,7 @@ export default async function ProjectsPage({
                   </p>
                 </CardContent>
               </Card>
+              </Clickable>
             ))}
           </div>
 

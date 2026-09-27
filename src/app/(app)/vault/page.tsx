@@ -1,7 +1,10 @@
+import type { Prisma } from '@prisma/client';
 import type { Metadata } from 'next';
 import { KeyRound, ShieldAlert } from 'lucide-react';
 import { prisma } from '@/lib/db';
 import { requirePagePermission, isSudoActive } from '@/lib/session';
+import { matches, searchTerm } from '@/lib/search';
+import { SearchBox } from '@/components/ui/search-box';
 import { can } from '@/lib/rbac';
 import { PageHeader } from '@/components/layout/app-shell';
 import { Card, CardContent } from '@/components/ui/card';
@@ -9,15 +12,30 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { VaultList } from './vault-list';
 import { NewCredentialDialog } from './new-credential';
 
-export const metadata: Metadata = { title: 'Credentials vault' };
+export const metadata: Metadata = { title: 'Vault' };
 
-export default async function VaultPage() {
+export default async function VaultPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string }>;
+}) {
   const user = await requirePagePermission('credential', 'read');
+  const q = searchTerm((await searchParams).q);
 
   // Secret material is deliberately excluded from this query — it only ever
   // leaves the database through revealSecretAction, one record at a time.
   const credentials = await prisma.credential.findMany({
-    where: { deletedAt: null },
+    where: {
+      deletedAt: null,
+      // The labels around a secret, never the secret: that column is
+      // ciphertext and is not even selected here.
+      ...(q ? {
+        OR: [
+          { name: matches(q) }, { description: matches(q) },
+          { username: matches(q) }, { url: matches(q) },
+        ],
+      } : {}),
+    },
     orderBy: [{ sensitivity: 'desc' }, { name: 'asc' }],
     select: {
       id: true, name: true, description: true, category: true,
@@ -41,7 +59,7 @@ export default async function VaultPage() {
   return (
     <>
       <PageHeader
-        title="Credentials vault"
+        title="Vault"
         subtitle="AES-256-GCM encrypted. Every reveal and copy is logged against your account."
         action={canCreate ? <NewCredentialDialog /> : undefined}
       />
@@ -60,13 +78,19 @@ export default async function VaultPage() {
         </CardContent>
       </Card>
 
+      <div className="mb-4">
+        <SearchBox placeholder="Search name, username or URL…" />
+      </div>
+
       {credentials.length === 0 ? (
         <Card>
           <EmptyState
             icon={KeyRound}
-            title="Vault is empty"
-            description="Store API keys and environment secrets here instead of in a shared document."
-            action={canCreate ? <NewCredentialDialog /> : undefined}
+            title={q ? 'Nothing matches' : 'Vault is empty'}
+            description={q
+              ? 'Try a different search.'
+              : 'Store API keys and environment secrets here instead of in a shared document.'}
+            action={!q && canCreate ? <NewCredentialDialog /> : undefined}
           />
         </Card>
       ) : (

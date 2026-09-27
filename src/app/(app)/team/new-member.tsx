@@ -17,16 +17,16 @@ import { useToast } from '@/components/ui/toast';
 import { createTeamMemberAction } from '@/server/actions/team';
 
 /** What each role actually gets, in the reader's terms rather than the matrix's. */
-const ROLE_COPY: Record<Role, string> = {
-  SUPER_ADMIN: 'Everything, including the credentials vault and company settings',
+export const ROLE_COPY: Record<Role, string> = {
+  SUPER_ADMIN: 'Everything, including the vault and company settings',
   SUB_ADMIN: 'Everything day to day — no vault secrets, no settings',
   SALES: 'Their own leads and clients, proposals and invoices',
-  DEVELOPER: 'Projects they are on, milestones and issues. No money',
-  MARKETING: 'Campaigns, brands and leads. No money',
+  DEVELOPER: 'Projects they are on, milestones and daily logs. No money',
+  MARKETING: 'The marketing calendar and leads. No money',
   CLIENT: 'A portal login for one client company — their own records only',
 };
 
-const ROLE_LABEL: Record<Role, string> = {
+export const ROLE_LABEL: Record<Role, string> = {
   SUPER_ADMIN: 'Super admin',
   SUB_ADMIN: 'Sub admin',
   SALES: 'Sales',

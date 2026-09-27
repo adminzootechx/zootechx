@@ -6,6 +6,7 @@ import { requirePagePermission } from '@/lib/session';
 import { scopeFilter } from '@/lib/rbac';
 import { PageHeader } from '@/components/layout/app-shell';
 import { Card, CardContent } from '@/components/ui/card';
+import { ClickableRow } from '@/components/ui/clickable-row';
 import {
   Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
@@ -143,7 +144,7 @@ export default async function InvoicesPage({
                     <TableEmpty colSpan={7}>No invoices match these filters.</TableEmpty>
                   ) : (
                     invoices.map((inv) => (
-                      <TableRow key={inv.id} className="cursor-pointer">
+                      <ClickableRow key={inv.id} href={`/invoices/${inv.id}`}>
                         <TableCell data-label="Number">
                           <Link href={`/invoices/${inv.id}`} className="font-medium hover:underline">
                             {inv.number}
@@ -169,7 +170,7 @@ export default async function InvoicesPage({
                         <TableCell data-label="Status">
                           <StatusBadge status={inv.status} />
                         </TableCell>
-                      </TableRow>
+                      </ClickableRow>
                     ))
                   )}
                 </TableBody>

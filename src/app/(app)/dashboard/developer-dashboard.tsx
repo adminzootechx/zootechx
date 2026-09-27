@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Bug, Clock, FolderKanban, ListChecks, PenLine } from 'lucide-react';
+import { Clock, FolderKanban, ListChecks, PenLine } from 'lucide-react';
 import { StatCard } from '@/components/dashboard/stat-card';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { StatusBadge } from '@/components/ui/status-badge';
@@ -32,16 +32,17 @@ export function DeveloperDashboard({ data }: { data: Data }) {
         </Card>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {/* One to-do card, counted properly. The old "Open tasks" read the length
+          of a list capped at 10, so twenty-five open tasks showed as ten. */}
+      <div className="grid gap-4 sm:grid-cols-3">
         <StatCard label="Active projects" value={String(data.activeProjects)} icon={FolderKanban} />
         <StatCard
-          label="Open issues"
-          value={String(data.openIssues)}
-          icon={Bug}
-          tone={data.openIssues > 0 ? 'warning' : 'success'}
-          hint="Assigned to you"
+          label="Open to-dos"
+          value={String(data.openTodos)}
+          icon={ListChecks}
+          tone={data.openTodos > 0 ? 'warning' : 'success'}
+          hint="On your list"
         />
-        <StatCard label="Open tasks" value={String(data.tasks.length)} icon={ListChecks} />
         <StatCard
           label="Hours this week"
           value={data.weekHours.toFixed(1)}
@@ -50,7 +51,7 @@ export function DeveloperDashboard({ data }: { data: Data }) {
         />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader className="flex-row items-center justify-between space-y-0 pb-3">
             <CardTitle className="text-base">My projects</CardTitle>
@@ -83,7 +84,6 @@ export function DeveloperDashboard({ data }: { data: Data }) {
                       <Progress value={p.progressPct} className="h-1.5" />
                       <p className="mt-1 text-xs text-muted-foreground">
                         {p.progressPct}% · {p._count.milestones} milestones
-                        {p._count.issues > 0 && ` · ${p._count.issues} open issues`}
                       </p>
                     </Link>
                   </li>

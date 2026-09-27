@@ -8,24 +8,30 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
 import { StatusBadge } from '@/components/ui/status-badge';
-import { Badge } from '@/components/ui/badge';
-import { Avatar, AvatarFallback } from '@/components/ui/misc';
 import { EmptyState } from '@/components/ui/empty-state';
 import { can, assignableRoles } from '@/lib/rbac';
 import { NewMemberDialog } from './new-member';
-import { ROLE_LABELS } from '@/lib/rbac';
-import { formatDate, initials } from '@/lib/utils';
+import { MemberRow, RemoveMemberButton } from './member-row';
+import { formatDate } from '@/lib/utils';
+import { matches, searchTerm } from '@/lib/search';
+import { SearchBox } from '@/components/ui/search-box';
 
 export const metadata: Metadata = { title: 'Team' };
 
-export default async function TeamPage() {
+export default async function TeamPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string }>;
+}) {
   const user = await requirePagePermission('user', 'read');
+  const q = searchTerm((await searchParams).q);
 
   const users = await prisma.user.findMany({
     where: {
       deletedAt: null,
       // A Sub Admin cannot see or manage Super Admin accounts.
       ...(user.role === 'SUB_ADMIN' ? { role: { not: 'SUPER_ADMIN' } } : {}),
+      ...(q ? { OR: [{ name: matches(q) }, { email: matches(q) }, { department: matches(q) }] } : {}),
     },
     orderBy: [{ role: 'asc' }, { name: 'asc' }],
     include: {
@@ -41,6 +47,16 @@ export default async function TeamPage() {
   // built from the same list the server action enforces.
   const mayAdd = can(user, 'user', 'create');
   const assignable = mayAdd ? assignableRoles(user.role) : [];
+
+  // Mirrors the checks in updateTeamMemberAction / removeTeamMemberAction, so
+  // a button is only offered where the server would accept it: never on your
+  // own row, never on someone who outranks you.
+  const outranks = assignableRoles(user.role);
+  const staffRoles = outranks.filter((r): r is Exclude<typeof r, 'CLIENT'> => r !== 'CLIENT');
+  const mayEdit = (u: { id: string; role: typeof user.role }) =>
+    can(user, 'user', 'update') && u.id !== user.id && u.role !== 'CLIENT' && outranks.includes(u.role);
+  const mayRemove = (u: { id: string; role: typeof user.role }) =>
+    can(user, 'user', 'delete') && u.id !== user.id && outranks.includes(u.role);
   const clients = assignable.includes('CLIENT')
     ? await prisma.client.findMany({
         where: { deletedAt: null },
@@ -59,11 +75,15 @@ export default async function TeamPage() {
         }
       />
 
+      <div className="mb-4">
+        <SearchBox placeholder="Search name, email or department…" />
+      </div>
+
       <Card className="mb-5">
         <CardContent className="p-4">
           <h2 className="mb-3 text-sm font-semibold">Staff</h2>
           {staff.length === 0 ? (
-            <EmptyState icon={UserCog} title="No staff accounts" />
+            <EmptyState icon={UserCog} title={q ? 'Nothing matches' : 'No staff accounts'} />
           ) : (
             <Table>
               <TableHeader>
@@ -74,44 +94,23 @@ export default async function TeamPage() {
                   <TableHead>Last sign-in</TableHead>
                   <TableHead>Extra grants</TableHead>
                   <TableHead>Status</TableHead>
+                  <TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {staff.map((u) => (
-                  <TableRow key={u.id}>
-                    <TableCell data-label="Name">
-                      <div className="flex items-center gap-2.5">
-                        <Avatar className="h-7 w-7">
-                          <AvatarFallback>{initials(u.name)}</AvatarFallback>
-                        </Avatar>
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-medium">{u.name}</p>
-                          <p className="truncate text-xs text-muted-foreground">{u.email}</p>
-                        </div>
-                      </div>
-                    </TableCell>
-                    <TableCell data-label="Role">
-                      <Badge variant={u.role === 'SUPER_ADMIN' ? 'default' : 'secondary'}>
-                        {ROLE_LABELS[u.role]}
-                      </Badge>
-                    </TableCell>
-                    <TableCell data-label="Department" className="text-muted-foreground">
-                      {u.department ?? '—'}
-                    </TableCell>
-                    <TableCell data-label="Last sign-in" className="text-muted-foreground">
-                      {u.lastLoginAt ? formatDate(u.lastLoginAt) : 'Never'}
-                    </TableCell>
-                    <TableCell data-label="Extra grants" className="tabular">
-                      {u._count.grants > 0 ? (
-                        <Badge variant="warning">{u._count.grants}</Badge>
-                      ) : (
-                        <span className="text-muted-foreground">—</span>
-                      )}
-                    </TableCell>
-                    <TableCell data-label="Status">
-                      <StatusBadge status={u.status} />
-                    </TableCell>
-                  </TableRow>
+                  <MemberRow
+                    key={u.id}
+                    member={{
+                      id: u.id, name: u.name, email: u.email, role: u.role,
+                      department: u.department, phone: u.phone, status: u.status,
+                      lastLogin: u.lastLoginAt ? formatDate(u.lastLoginAt) : 'Never',
+                      grants: u._count.grants,
+                    }}
+                    canEdit={mayEdit(u)}
+                    canRemove={mayRemove(u)}
+                    assignable={staffRoles}
+                  />
                 ))}
               </TableBody>
             </Table>
@@ -133,6 +132,7 @@ export default async function TeamPage() {
                   <TableHead>Company</TableHead>
                   <TableHead>Last sign-in</TableHead>
                   <TableHead>Status</TableHead>
+                  <TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -148,6 +148,11 @@ export default async function TeamPage() {
                     </TableCell>
                     <TableCell data-label="Status">
                       <StatusBadge status={u.status} />
+                    </TableCell>
+                    <TableCell data-label="Actions" className="text-right">
+                      {mayRemove(u) && (
+                        <RemoveMemberButton member={{ id: u.id, name: u.name, email: u.email }} />
+                      )}
                     </TableCell>
                   </TableRow>
                 ))}

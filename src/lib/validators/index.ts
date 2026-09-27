@@ -316,6 +316,20 @@ export const userSchema = z.object({
   path: ['clientId'],
 });
 
+/**
+ * Editing a staff member. No CLIENT: a portal account is bound to one company,
+ * and turning staff into one (or back) through a role dropdown would either
+ * leave it unscoped or strand the company link. Email and password are left
+ * out too — the email is the sign-in identity, and a password is set by its
+ * owner.
+ */
+export const updateTeamMemberSchema = z.object({
+  name: z.string({ required_error: 'Give their full name' }).min(2, 'Give their full name').max(120),
+  phone: z.string().max(24).optional(),
+  role: z.enum(['SUPER_ADMIN', 'SUB_ADMIN', 'SALES', 'DEVELOPER', 'MARKETING']),
+  department: z.string().max(60).optional(),
+});
+
 export const expenseSchema = z.object({
   title: z.string().min(2).max(200),
   category: z.enum(['SALARY', 'SOFTWARE', 'AD_SPEND', 'INFRASTRUCTURE', 'CONTRACTOR', 'OFFICE', 'TRAVEL', 'TAX', 'OTHER']),

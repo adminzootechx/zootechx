@@ -1,0 +1,17 @@
+export interface TodoItem {
+  id: string;
+  title: string;
+  /** Calendar day, YYYY-MM-DD, or null when undated. */
+  day: string | null;
+  done: boolean;
+  assignee: { id: string; name: string } | null;
+  /** Who wrote it, when that was someone other than its owner. */
+  addedBy: string | null;
+  /** Whether this person may edit or delete it, not just tick it off. */
+  canRewrite: boolean;
+}
+
+export interface Person {
+  id: string;
+  name: string;
+}

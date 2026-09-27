@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, Bug, Clock, ExternalLink, GitBranch, Users } from 'lucide-react';
+import { ArrowLeft, Clock, ExternalLink, GitBranch, Users } from 'lucide-react';
 import { prisma } from '@/lib/db';
 import { requirePagePermission } from '@/lib/session';
 import { scopeFilter, can } from '@/lib/rbac';
@@ -28,7 +28,6 @@ export default async function ProjectDetail({ params }: { params: Promise<{ id: 
       leadDev: { select: { name: true } },
       members: { include: { user: { select: { id: true, name: true } } } },
       milestones: { orderBy: { position: 'asc' } },
-      issues: { orderBy: [{ severity: 'desc' }, { createdAt: 'desc' }], include: { assignee: { select: { name: true } } } },
       progressLogs: {
         orderBy: { logDate: 'desc' },
         take: 10,
@@ -129,39 +128,6 @@ export default async function ProjectDetail({ params }: { params: Promise<{ id: 
                       ) : (
                         <StatusBadge status={m.status} />
                       )}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="flex-row items-center justify-between space-y-0 pb-3">
-              <CardTitle className="flex items-center gap-2 text-base">
-                <Bug className="h-4 w-4" />
-                Issues
-              </CardTitle>
-              <Badge variant="muted">
-                {project.issues.filter((i) => ['OPEN', 'TRIAGED', 'IN_PROGRESS'].includes(i.status)).length} open
-              </Badge>
-            </CardHeader>
-            <CardContent className="pt-0">
-              {project.issues.length === 0 ? (
-                <p className="py-6 text-center text-sm text-muted-foreground">No issues raised.</p>
-              ) : (
-                <ul className="divide-y">
-                  {project.issues.map((i) => (
-                    <li key={i.id} className="flex flex-wrap items-center gap-3 py-2.5">
-                      <span className="shrink-0 font-mono text-xs text-muted-foreground">{i.key}</span>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm">{i.title}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {i.assignee?.name ?? 'Unassigned'}
-                        </p>
-                      </div>
-                      <StatusBadge status={i.severity} />
-                      <StatusBadge status={i.status} />
                     </li>
                   ))}
                 </ul>

@@ -1,11 +1,15 @@
+import type { Prisma } from '@prisma/client';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ClipboardList, Plus } from 'lucide-react';
 import { prisma } from '@/lib/db';
 import { requirePagePermission } from '@/lib/session';
+import { matches, searchTerm } from '@/lib/search';
+import { SearchBox } from '@/components/ui/search-box';
 import { scopeFilter, can } from '@/lib/rbac';
 import { PageHeader } from '@/components/layout/app-shell';
 import { Card, CardContent } from '@/components/ui/card';
+import { Clickable } from '@/components/ui/clickable-row';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -17,12 +21,23 @@ export const metadata: Metadata = { title: 'Progress logs' };
 export default async function ProgressLogsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string }>;
+  searchParams: Promise<{ page?: string; q?: string }>;
 }) {
   const user = await requirePagePermission('progresslog', 'read');
   const params = await searchParams;
   const { skip, take, page } = paginate(params.page);
-  const where = scopeFilter(user, 'progresslog');
+  const q = searchTerm(params.q);
+  const where: Prisma.ProgressLogWhereInput = {
+    AND: [
+      scopeFilter(user, 'progresslog') as Prisma.ProgressLogWhereInput,
+      q ? {
+        OR: [
+          { summary: matches(q) }, { blockers: matches(q) }, { nextSteps: matches(q) },
+          { project: { name: matches(q) } }, { author: { name: matches(q) } },
+        ],
+      } : {},
+    ],
+  };
 
   const [logs, total] = await Promise.all([
     prisma.progressLog.findMany({
@@ -55,19 +70,26 @@ export default async function ProgressLogsPage({
         }
       />
 
+      <div className="mb-4">
+        <SearchBox placeholder="Search what was done, project or person…" />
+      </div>
+
       {logs.length === 0 ? (
         <Card>
           <EmptyState
             icon={ClipboardList}
-            title="No progress logs"
-            description="Daily logs feed project profitability and the client-facing timeline."
+            title={q ? 'Nothing matches' : 'No progress logs'}
+            description={q
+              ? 'Try a different search.'
+              : 'Daily logs feed project profitability and the client-facing timeline.'}
           />
         </Card>
       ) : (
         <>
           <div className="space-y-3">
             {logs.map((log) => (
-              <Card key={log.id}>
+              <Clickable key={log.id} href={`/projects/${log.project.id}`}>
+              <Card className="transition-colors hover:border-foreground/20">
                 <CardContent className="p-4">
                   <div className="mb-2 flex flex-wrap items-center gap-2">
                     <Link href={`/projects/${log.project.id}`} className="text-sm font-medium hover:underline">
@@ -90,6 +112,7 @@ export default async function ProgressLogsPage({
                   )}
                 </CardContent>
               </Card>
+              </Clickable>
             ))}
           </div>
           <div className="mt-4">

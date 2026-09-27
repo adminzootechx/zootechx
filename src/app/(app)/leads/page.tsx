@@ -6,6 +6,7 @@ import { requirePagePermission } from '@/lib/session';
 import { scopeFilter, can } from '@/lib/rbac';
 import { PageHeader } from '@/components/layout/app-shell';
 import { Card, CardContent } from '@/components/ui/card';
+import { ClickableRow } from '@/components/ui/clickable-row';
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
@@ -151,7 +152,7 @@ export default async function LeadsPage({
                   {leads.map((lead) => {
                     const overdue = lead.nextFollowUpAt && lead.nextFollowUpAt < new Date();
                     return (
-                      <TableRow key={lead.id}>
+                      <ClickableRow key={lead.id} href={`/leads/${lead.id}`}>
                         <TableCell data-label="Name">
                           <Link href={`/leads/${lead.id}`} className="font-medium hover:underline">
                             {lead.name}
@@ -186,7 +187,7 @@ export default async function LeadsPage({
                         <TableCell data-label="Status">
                           <StatusBadge status={lead.status} />
                         </TableCell>
-                      </TableRow>
+                      </ClickableRow>
                     );
                   })}
                 </TableBody>
