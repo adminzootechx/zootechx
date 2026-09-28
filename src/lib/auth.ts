@@ -1,4 +1,4 @@
-import NextAuth from 'next-auth';
+import NextAuth, { CredentialsSignin } from 'next-auth';
 import Credentials from 'next-auth/providers/credentials';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
@@ -6,6 +6,12 @@ import { prisma } from './db';
 import { authConfig } from './auth.config';
 import { audit } from './audit';
 import { clearFailures, lockoutRemainingMs, recordFailure } from './auth-throttle';
+
+// Auth.js redacts anything else authorize() throws, so a lockout, a suspended
+// account and a database outage would all reach the form looking the same.
+// These carry a code the form can tell apart.
+class LockedOut extends CredentialsSignin { code = 'locked'; }
+class Suspended extends CredentialsSignin { code = 'suspended'; }
 
 const credentialsSchema = z.object({
   email: z.string().email(),
@@ -29,9 +35,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
         const locked = lockoutRemainingMs(email);
         if (locked > 0) {
-          throw new Error(
-            `Too many sign-in attempts. Try again in ${Math.ceil(locked / 60_000)} minutes.`
-          );
+          throw new LockedOut();
         }
 
         const user = await prisma.user.findUnique({
@@ -48,7 +52,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           return null;
         }
         if (user.status === 'SUSPENDED') {
-          throw new Error('Your account has been suspended. Contact an administrator.');
+          throw new Suspended();
         }
 
         clearFailures(email);

@@ -33,6 +33,17 @@ describe('to-do dates', () => {
     }
     expect(parseMonth('2026-09')).toBe('2026-09');
   });
+
+  it('refuses years a business calendar never needs, instead of crashing on them', () => {
+    // 9999-12 pads into year 10000, which the database cannot store;
+    // 0050 would be read by Date.UTC as 1950.
+    for (const bad of ['9999-12', '10000-01', '0050-06', '1999-12', '2100-01']) {
+      expect(parseMonth(bad)).not.toBe(bad);
+    }
+    for (const good of ['2000-01', '2026-12', '2099-12']) expect(parseMonth(good)).toBe(good);
+    // The last month allowed still builds a grid of real dates.
+    expect(monthGrid('2099-12').every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))).toBe(true);
+  });
 });
 
 describe('the month grid', () => {

@@ -61,6 +61,18 @@ export async function handlePaymentWebhook(
     const { gatewayPaymentId, gatewayOrderId, amountMinor, invoiceReference, paidAt } =
       verification.payment;
 
+    // Layer 2 below rests on gatewayPaymentId being unique — and Postgres lets
+    // any number of NULLs past a unique index. A payment with no id would slip
+    // through that guard and could be credited once per delivery, so it is
+    // recorded and refused rather than applied. A retry cannot add an id.
+    if (!gatewayPaymentId) {
+      await prisma.webhookEvent.update({
+        where: { id: event.id },
+        data: { processedAt: new Date(), error: 'Payment event carried no payment id; not credited' },
+      });
+      return { status: 200, body: { received: true, credited: false } };
+    }
+
     // Resolve the invoice: metadata id first, then the stored payment-link ref.
     const invoice = invoiceReference
       ? await prisma.invoice.findUnique({ where: { id: invoiceReference } })

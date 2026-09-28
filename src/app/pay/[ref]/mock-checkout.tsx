@@ -31,9 +31,9 @@ export function MockCheckout({
     const amountMinor = Math.round(Number(amount.replace(/[,\s]/g, '')) * 100);
 
     try {
-      const res = await fetch('/api/webhooks/razorpay', {
+      const res = await fetch('/api/webhooks/mock', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-mock-provider': 'mock' },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           id: `mock_evt_${reference}_${Date.now()}`,
           event: 'payment.captured',

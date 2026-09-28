@@ -7,6 +7,26 @@ import type {
 import { hmacSha256, timingSafeEqual } from '@/lib/crypto';
 
 /**
+ * The parts of a Stripe event this handler reads. Every Stripe event has an id,
+ * a type and a creation time; the object inside depends on the type.
+ */
+type StripeEvent = {
+  id: string;
+  type: string;
+  created?: number;
+  data?: {
+    object?: {
+      id?: string;
+      payment_status?: string;
+      payment_intent?: string;
+      amount_total?: number;
+      currency?: string;
+      metadata?: { invoiceId?: string };
+    };
+  };
+};
+
+/**
  * Stripe Checkout Sessions (USD).
  *
  * Used for export invoices. Note that Stripe amounts are in cents and its
@@ -84,19 +104,23 @@ export class StripeProvider implements PaymentProvider {
       return { valid: false, eventId: '', eventType: '', payload: {}, reason: 'Signature mismatch' };
     }
 
-    const payload = JSON.parse(rawBody) as Record<string, any>;
+    const payload = JSON.parse(rawBody) as StripeEvent;
     const obj = payload.data?.object ?? {};
+    // The payment id is the second idempotency guard: Payment.gatewayPaymentId
+    // is unique, but Postgres lets any number of NULLs past a unique index, so
+    // a payment with no id could be credited over and over. Never credit one.
+    const paymentId = obj.payment_intent ?? obj.id;
     const isPaid =
-      payload.type === 'checkout.session.completed' && obj.payment_status === 'paid';
+      payload.type === 'checkout.session.completed' && obj.payment_status === 'paid' && Boolean(paymentId);
 
     return {
       valid: true,
       eventId: payload.id,
       eventType: payload.type,
       payload,
-      payment: isPaid
+      payment: isPaid && paymentId
         ? {
-            gatewayPaymentId: obj.payment_intent ?? obj.id,
+            gatewayPaymentId: paymentId,
             gatewayOrderId: obj.id,
             amountMinor: BigInt(obj.amount_total ?? 0),
             currency: String(obj.currency ?? 'usd').toUpperCase() as 'INR' | 'USD',

@@ -696,7 +696,14 @@ function formatAddress(client: {
     .join('\n');
 }
 
-function snapshotCompany(company: Awaited<ReturnType<typeof getCompanyProfile>>): Prisma.InputJsonValue {
+/**
+ * The company as it stood when an invoice was issued. Readers should treat it
+ * as Partial<CompanySnapshot>: an invoice issued before a field was added to
+ * the snapshot simply does not have it.
+ */
+export type CompanySnapshot = ReturnType<typeof snapshotCompany>;
+
+function snapshotCompany(company: Awaited<ReturnType<typeof getCompanyProfile>>) {
   return {
     legalName: company.legalName,
     tradeName: company.tradeName,

@@ -5,6 +5,7 @@ import { prisma } from '@/lib/db';
 import { formatMoney } from '@/lib/billing/money';
 import { formatDate } from '@/lib/utils';
 import { MockCheckout } from './mock-checkout';
+import type { CompanySnapshot } from '@/lib/billing/invoice-service';
 
 export const metadata: Metadata = { title: 'Pay invoice', robots: { index: false } };
 
@@ -23,6 +24,7 @@ export default async function PayPage({ params }: { params: Promise<{ ref: strin
     select: {
       id: true, number: true, clientName: true, total: true, balanceDue: true,
       currency: true, status: true, dueDate: true, paymentLinkExpiresAt: true,
+      companySnapshot: true,
     },
   });
 
@@ -31,6 +33,21 @@ export default async function PayPage({ params }: { params: Promise<{ ref: strin
   const expired =
     invoice.paymentLinkExpiresAt && invoice.paymentLinkExpiresAt < new Date();
   const settled = invoice.status === 'PAID' || Number(invoice.balanceDue) <= 0;
+
+  // This page only exists for the demo gateway, and the demo cannot settle a
+  // real payment. In production a client lands here from a real invoice, so
+  // they get the bank details that invoice was issued with — not a Pay button
+  // that can only fail, and not a note telling them to configure a provider.
+  const demoOnly = process.env.NODE_ENV === 'production';
+  const bank = (invoice.companySnapshot as Partial<CompanySnapshot> | null)?.bank;
+  const bankLines: Array<[string, string | null | undefined]> = [
+    ['Account name', bank?.accountName],
+    ['Account number', bank?.accountNumber],
+    ['IFSC', bank?.ifsc],
+    ['Bank', [bank?.name, bank?.branch].filter(Boolean).join(', ') || null],
+    ['UPI', bank?.upi],
+  ];
+  const hasBank = bankLines.some(([, v]) => v);
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-muted/30 px-6 py-12">
@@ -70,6 +87,27 @@ export default async function PayPage({ params }: { params: Promise<{ ref: strin
               <p className="text-sm font-medium">This payment link has expired</p>
               <p className="mt-1 text-xs text-muted-foreground">
                 Please ask for a refreshed link.
+              </p>
+            </div>
+          ) : demoOnly ? (
+            <div className="rounded-lg border p-4">
+              <p className="text-sm font-medium">Pay by bank transfer</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Online card payment is not available for this invoice.
+                {hasBank ? ' Transfer the amount due to:' : ' Please use the bank details on your invoice.'}
+              </p>
+              {hasBank && (
+                <dl className="mt-3 space-y-1.5 text-sm">
+                  {bankLines.filter(([, v]) => v).map(([label, value]) => (
+                    <div key={label} className="flex justify-between gap-4">
+                      <dt className="text-muted-foreground">{label}</dt>
+                      <dd className="text-right font-medium tabular">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+              <p className="mt-3 text-xs text-muted-foreground">
+                Quote <span className="font-medium text-foreground">{invoice.number}</span> as the reference.
               </p>
             </div>
           ) : (

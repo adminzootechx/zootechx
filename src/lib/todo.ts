@@ -55,9 +55,17 @@ export function todayInIndia(): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
 }
 
-/** "2026-09" style month; anything else falls back to the current month. */
+/**
+ * "2026-09" style month; anything else falls back to the current month.
+ *
+ * Bounded to 2000–2099 as well as shaped like a month. December 9999's grid
+ * pads into January 10000, which JavaScript writes as "+010000-01" and the
+ * database cannot read; and Date.UTC maps years 0–99 onto 1900–1999, so
+ * "0050-06" would quietly draw 1950. A business calendar needs neither.
+ */
 export function parseMonth(value: string | undefined): string {
-  return value && /^\d{4}-(0[1-9]|1[0-2])$/.test(value) ? value : todayInIndia().slice(0, 7);
+  const ok = value && /^20\d{2}-(0[1-9]|1[0-2])$/.test(value);
+  return ok ? value : todayInIndia().slice(0, 7);
 }
 
 export function shiftMonth(month: string, delta: number): string {

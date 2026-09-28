@@ -14,6 +14,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { Separator } from '@/components/ui/misc';
 import { formatMoney, amountInWords, toMinor } from '@/lib/billing/money';
 import { treatmentLabel, stateNameFromCode, type TaxTreatment } from '@/lib/billing/gst';
+import type { CompanySnapshot } from '@/lib/billing/invoice-service';
 import { formatDate, formatDateTime } from '@/lib/utils';
 import { InvoiceActions } from './actions-panel';
 
@@ -45,7 +46,7 @@ export default async function InvoiceDetailPage({
 
   if (!invoice) notFound();
 
-  const company = invoice.companySnapshot as Record<string, any>;
+  const company = invoice.companySnapshot as Partial<CompanySnapshot> | null;
   const isIntra = invoice.taxTreatment === 'INTRA_STATE';
   const canSend = can(user, 'invoice', 'send');
   const canRecordPayment = can(user, 'payment', 'create');

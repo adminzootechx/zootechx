@@ -1,4 +1,17 @@
 import { randomUUID } from 'node:crypto';
+
+/** What the local demo checkout posts. */
+type MockEvent = {
+  id?: string;
+  event?: string;
+  payment?: {
+    id?: string;
+    order_id?: string;
+    amount?: number;
+    currency?: string;
+    notes?: { invoiceId?: string };
+  };
+};
 import type {
   PaymentLinkRequest,
   PaymentLinkResult,
@@ -26,8 +39,8 @@ export class MockPaymentProvider implements PaymentProvider {
   }
 
   async verifyWebhook(rawBody: string): Promise<WebhookVerification> {
-    const payload = JSON.parse(rawBody) as Record<string, any>;
-    const p = payload.payment ?? {};
+    const payload = JSON.parse(rawBody) as MockEvent;
+    const p: NonNullable<MockEvent['payment']> = payload.payment ?? {};
     return {
       valid: true,
       eventId: payload.id ?? `mock_evt_${randomUUID()}`,

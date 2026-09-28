@@ -7,6 +7,28 @@ import type {
 import { hmacSha256, timingSafeEqual } from '@/lib/crypto';
 
 /**
+ * The parts of a Razorpay webhook this handler reads. A payment entity always
+ * carries its id; everything else is optional because different events carry
+ * different shapes.
+ */
+type RazorpayEvent = {
+  event?: string;
+  created_at?: number;
+  payload?: {
+    payment?: {
+      entity?: {
+        id: string;
+        order_id?: string;
+        amount?: number;
+        currency?: string;
+        created_at?: number;
+        notes?: { invoiceId?: string };
+      };
+    };
+  };
+};
+
+/**
  * Razorpay Payment Links (INR).
  *
  * Uses the REST API directly rather than the SDK to keep the dependency
@@ -76,7 +98,7 @@ export class RazorpayProvider implements PaymentProvider {
       return { valid: false, eventId: '', eventType: '', payload: {}, reason: 'Signature mismatch' };
     }
 
-    const payload = JSON.parse(rawBody) as Record<string, any>;
+    const payload = JSON.parse(rawBody) as RazorpayEvent;
     const entity = payload.payload?.payment?.entity;
 
     return {
@@ -87,7 +109,7 @@ export class RazorpayProvider implements PaymentProvider {
       eventType: payload.event ?? 'unknown',
       payload,
       payment:
-        entity && ['payment.captured', 'payment_link.paid', 'order.paid'].includes(payload.event)
+        entity && ['payment.captured', 'payment_link.paid', 'order.paid'].includes(payload.event ?? '')
           ? {
               gatewayPaymentId: entity.id,
               gatewayOrderId: entity.order_id,

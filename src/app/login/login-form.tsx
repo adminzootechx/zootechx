@@ -38,16 +38,16 @@ export function LoginForm() {
     const res = await signIn('credentials', { email, password, redirect: false });
 
     if (res?.error) {
-      // Auth.js reports a bad password as CredentialsSignin and redacts the
-      // message from anything authorize() throws, which is how both a lockout
-      // and a suspended account arrive. Telling someone to check their
-      // password when the account is locked just makes them keep guessing.
+      // A bad password, a lockout and a suspension arrive as CredentialsSignin
+      // with a code; anything else is the server failing, not the account.
       setError(
-        res.error === 'CredentialsSignin'
-          ? 'That email and password combination did not work.'
-          : 'Sign-in is blocked for this account right now — either too many '
-            + 'failed attempts, or the account is not active. Wait a few '
-            + 'minutes, or ask an administrator.'
+        res.code === 'locked'
+          ? 'Too many failed attempts on this account. Wait 15 minutes and try again.'
+          : res.code === 'suspended'
+            ? 'This account is suspended. Ask an administrator to reactivate it.'
+            : res.error === 'CredentialsSignin'
+              ? 'That email and password combination did not work.'
+              : 'Sign-in is unavailable right now. Try again in a minute.'
       );
       setLoading(false);
       return;
