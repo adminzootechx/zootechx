@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -13,51 +13,84 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import { useToast } from '@/components/ui/toast';
-import { createCredentialAction } from '@/server/actions/vault';
+import { createCredentialAction, updateCredentialAction } from '@/server/actions/vault';
+
+export interface EditableCredential {
+  id: string; name: string; category: string; environment: string;
+  username: string | null; url: string | null; sensitivity: 'STANDARD' | 'CRITICAL';
+}
+
+const EMPTY = {
+  name: '', description: '', category: 'api_key',
+  environment: 'production', username: '', url: '',
+  secret: '', sensitivity: 'STANDARD',
+};
 
 export function NewCredentialDialog() {
-  const router = useRouter();
-  const { toast } = useToast();
-  const [pending, startTransition] = useTransition();
   const [open, setOpen] = useState(false);
-
-  const [form, setForm] = useState({
-    name: '', description: '', category: 'api_key',
-    environment: 'production', username: '', url: '',
-    secret: '', sensitivity: 'STANDARD',
-  });
-
-  const set = (key: keyof typeof form) => (value: string) =>
-    setForm((f) => ({ ...f, [key]: value }));
-
-  const submit = () => {
-    startTransition(async () => {
-      const res = await createCredentialAction(form);
-      if (!res.ok) {
-        toast({ title: 'Could not save', description: res.error, variant: 'error' });
-        return;
-      }
-      toast({ title: 'Credential encrypted and stored', variant: 'success' });
-      setOpen(false);
-      setForm({
-        name: '', description: '', category: 'api_key', environment: 'production',
-        username: '', url: '', secret: '', sensitivity: 'STANDARD',
-      });
-      router.refresh();
-    });
-  };
-
   return (
     <>
       <Button onClick={() => setOpen(true)}>
         <Plus />
         Add credential
       </Button>
+      <CredentialDialog open={open} onOpenChange={setOpen} />
+    </>
+  );
+}
 
-      <Dialog open={open} onOpenChange={setOpen}>
+/** Add a credential, or edit one when `credential` is given. */
+export function CredentialDialog({
+  open,
+  onOpenChange,
+  credential,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  credential?: EditableCredential;
+}) {
+  const router = useRouter();
+  const { toast } = useToast();
+  const [pending, startTransition] = useTransition();
+  const editing = Boolean(credential);
+  const [form, setForm] = useState(EMPTY);
+
+  // Start from the record being edited, or a blank form, each time it opens.
+  useEffect(() => {
+    if (!open) return;
+    setForm(credential
+      ? {
+          ...EMPTY,
+          name: credential.name, category: credential.category,
+          environment: credential.environment, username: credential.username ?? '',
+          url: credential.url ?? '', sensitivity: credential.sensitivity,
+        }
+      : EMPTY);
+  }, [open, credential]);
+
+  const set = (key: keyof typeof form) => (value: string) =>
+    setForm((f) => ({ ...f, [key]: value }));
+
+  const submit = () => {
+    startTransition(async () => {
+      const res = credential
+        ? await updateCredentialAction(credential.id, form)
+        : await createCredentialAction(form);
+      if (!res.ok) {
+        toast({ title: 'Could not save', description: res.error, variant: 'error' });
+        return;
+      }
+      toast({ title: credential ? 'Credential updated' : 'Credential encrypted and stored', variant: 'success' });
+      onOpenChange(false);
+      router.refresh();
+    });
+  };
+
+  return (
+      <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Add credential</DialogTitle>
+            <DialogTitle>{editing ? 'Edit credential' : 'Add credential'}</DialogTitle>
           </DialogHeader>
 
           <div className="space-y-3">
@@ -100,11 +133,11 @@ export function NewCredentialDialog() {
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="c-secret">Secret</Label>
+              <Label htmlFor="c-secret">{editing ? 'New secret (optional)' : 'Secret'}</Label>
               <Textarea
                 id="c-secret" value={form.secret}
                 onChange={(e) => set('secret')(e.target.value)}
-                placeholder="Paste the key or connection string"
+                placeholder={editing ? 'Leave blank to keep the current secret' : 'Paste the key or connection string'}
                 className="font-mono text-xs"
               />
             </div>
@@ -137,13 +170,12 @@ export function NewCredentialDialog() {
           </div>
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button onClick={submit} loading={pending} disabled={!form.name || !form.secret}>
-              Encrypt &amp; save
+            <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+            <Button onClick={submit} loading={pending} disabled={!form.name || (!editing && !form.secret)}>
+              {editing ? 'Save changes' : 'Encrypt & save'}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </>
   );
 }

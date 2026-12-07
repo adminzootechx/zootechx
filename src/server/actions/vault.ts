@@ -10,7 +10,7 @@ import {
   grantSudo, isSudoActive, SudoRequiredError,
 } from '@/lib/session';
 import { canRevealCredential, VAULT_GRANTABLE_ROLES } from '@/lib/rbac';
-import { credentialSchema, sudoSchema } from '@/lib/validators';
+import { credentialSchema, credentialEditSchema, sudoSchema } from '@/lib/validators';
 import type { ActionResult } from './billing';
 
 /**
@@ -224,15 +224,86 @@ export async function deleteCredentialAction(id: string): Promise<ActionResult> 
     const user = await requirePermission('credential', 'delete');
     const ctx = await requestContext();
 
-    const credential = await prisma.credential.update({
-      where: { id },
-      data: { deletedAt: new Date() },
+    const existing = await prisma.credential.findFirst({
+      where: { id: String(id), deletedAt: null },
+      select: { id: true },
     });
+    if (!existing) return { ok: false, error: 'That credential no longer exists.' };
+
+    // Kept as a soft delete so the access history still has something to
+    // point at; the grants go, so nobody keeps access to a removed secret.
+    const [credential] = await prisma.$transaction([
+      prisma.credential.update({ where: { id: existing.id }, data: { deletedAt: new Date() } }),
+      prisma.permissionGrant.deleteMany({ where: { resource: 'credential', resourceId: existing.id } }),
+    ]);
 
     await audit({
       actorId: user.id, actorEmail: user.email, actorRole: user.role,
       action: 'credential.delete', entity: 'credential', entityId: id,
       summary: `Deleted credential "${credential.name}"`,
+      ip: ctx.ip,
+    });
+
+    revalidatePath('/vault');
+    return { ok: true };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** Change a credential's details, and its secret when a new one is given. */
+export async function updateCredentialAction(id: string, raw: unknown): Promise<ActionResult> {
+  try {
+    const parsed = credentialEditSchema.safeParse(raw);
+    if (!parsed.success) {
+      return { ok: false, error: 'Check the highlighted fields.', fieldErrors: parsed.error.flatten().fieldErrors };
+    }
+
+    const user = await requirePermission('credential', 'update');
+    const ctx = await requestContext();
+    const d = parsed.data;
+
+    const existing = await prisma.credential.findFirst({
+      where: { id: String(id), deletedAt: null },
+      select: { id: true },
+    });
+    if (!existing) return { ok: false, error: 'That credential no longer exists.' };
+
+    const newSecret = d.secret?.trim() ? d.secret : null;
+    const encrypted = newSecret ? encryptSecret(newSecret) : null;
+
+    const credential = await prisma.credential.update({
+      where: { id: existing.id },
+      data: {
+        name: d.name,
+        category: d.category,
+        environment: d.environment,
+        username: d.username?.trim() || null,
+        url: d.url?.trim() || null,
+        sensitivity: d.sensitivity,
+        ...(encrypted
+          ? {
+              secretCiphertext: encrypted.ciphertext,
+              secretIv: encrypted.iv,
+              secretAuthTag: encrypted.authTag,
+              keyVersion: encrypted.keyVersion,
+              rotatedAt: new Date(),
+            }
+          : {}),
+      },
+    });
+
+    await prisma.credentialAccess.create({
+      data: {
+        credentialId: credential.id, userId: user.id, action: encrypted ? 'rotate' : 'update',
+        ip: ctx.ip, userAgent: ctx.userAgent,
+      },
+    });
+
+    await audit({
+      actorId: user.id, actorEmail: user.email, actorRole: user.role,
+      action: 'credential.update', entity: 'credential', entityId: credential.id,
+      summary: `Edited credential "${credential.name}"${encrypted ? ' and replaced its secret' : ''}`,
       ip: ctx.ip,
     });
 

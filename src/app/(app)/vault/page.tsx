@@ -95,6 +95,8 @@ export default async function VaultPage({
           }))}
           staff={staff}
           canManage={canManage}
+          canEdit={can(user, 'credential', 'update')}
+          canDelete={can(user, 'credential', 'delete')}
           email={user.email ?? ''}
         />
       )}

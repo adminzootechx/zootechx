@@ -3,7 +3,7 @@
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  Copy, Eye, EyeOff, ExternalLink, KeyRound, Lock, Users,
+  Copy, Eye, EyeOff, ExternalLink, KeyRound, Lock, Pencil, Trash2, Users,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -18,7 +18,9 @@ import { useToast } from '@/components/ui/toast';
 import { ROLE_LABELS } from '@/lib/rbac';
 import {
   revealSecretAction, logCredentialCopyAction, enterSudoModeAction, setCredentialAccessAction,
+  deleteCredentialAction,
 } from '@/server/actions/vault';
+import { CredentialDialog } from './new-credential';
 
 interface CredentialRow {
   id: string; name: string;
@@ -38,11 +40,15 @@ export function VaultList({
   credentials,
   staff,
   canManage,
+  canEdit,
+  canDelete,
   email,
 }: {
   credentials: CredentialRow[];
   staff: StaffMember[];
   canManage: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
   email: string;
 }) {
   const router = useRouter();
@@ -56,6 +62,23 @@ export function VaultList({
   const [pendingReveal, setPendingReveal] = useState<string | null>(null);
   const [accessFor, setAccessFor] = useState<string | null>(null);
   const accessRow = credentials.find((c) => c.id === accessFor);
+  const [editFor, setEditFor] = useState<string | null>(null);
+  const editRow = credentials.find((c) => c.id === editFor);
+  const [removeFor, setRemoveFor] = useState<string | null>(null);
+  const removeRow = credentials.find((c) => c.id === removeFor);
+
+  const remove = (id: string) => {
+    startTransition(async () => {
+      const res = await deleteCredentialAction(id);
+      if (!res.ok) {
+        toast({ title: 'Could not remove', description: res.error, variant: 'error' });
+        return;
+      }
+      setRemoveFor(null);
+      toast({ title: 'Credential removed', variant: 'success' });
+      router.refresh();
+    });
+  };
 
   const setAccess = (credentialId: string, userId: string, allowed: boolean) => {
     startTransition(async () => {
@@ -207,6 +230,23 @@ export function VaultList({
                       Access{c.grantedUserIds.length ? ` (${c.grantedUserIds.length})` : ''}
                     </Button>
                   )}
+                  {canEdit && (
+                    <Button size="sm" variant="ghost" onClick={() => setEditFor(c.id)}>
+                      <Pencil />
+                      Edit
+                    </Button>
+                  )}
+                  {canDelete && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="text-destructive hover:text-destructive"
+                      onClick={() => setRemoveFor(c.id)}
+                    >
+                      <Trash2 />
+                      Remove
+                    </Button>
+                  )}
                 </div>
 
                 {!c.canReveal && (
@@ -220,6 +260,33 @@ export function VaultList({
           );
         })}
       </div>
+
+      <CredentialDialog
+        open={Boolean(editRow)}
+        onOpenChange={(open) => !open && setEditFor(null)}
+        credential={editRow}
+      />
+
+      <Dialog open={Boolean(removeRow)} onOpenChange={(open) => !open && setRemoveFor(null)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Remove {removeRow?.name}?</DialogTitle>
+            <DialogDescription>
+              Nobody will be able to view or copy it any more.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRemoveFor(null)}>Cancel</Button>
+            <Button
+              variant="destructive"
+              loading={pending}
+              onClick={() => removeRow && remove(removeRow.id)}
+            >
+              Remove
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={Boolean(accessRow)} onOpenChange={(open) => !open && setAccessFor(null)}>
         <DialogContent className="max-w-sm">

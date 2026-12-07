@@ -260,6 +260,11 @@ export const credentialSchema = z.object({
   expiresAt: z.string().optional(),
 });
 
+/** Editing: a blank secret keeps the current one. */
+export const credentialEditSchema = credentialSchema.extend({
+  secret: z.string().optional(),
+});
+
 export const sudoSchema = z.object({
   password: z.string().min(1, 'Password is required'),
 });
