@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
 import { Input, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -58,9 +58,6 @@ export function NewCredentialDialog() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Add credential</DialogTitle>
-            <DialogDescription>
-              The secret is encrypted with AES-256-GCM before it touches the database.
-            </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-3">

@@ -90,11 +90,15 @@ export function Sidebar({
                   <Link
                     href={group.children[0].href}
                     onClick={onNavigate}
-                    title={collapsed ? group.label : undefined}
+                    title={collapsed ? (group.children.length === 1 ? group.children[0].label : group.label) : undefined}
                     className={cn(rowClass(active), collapsed && 'justify-center')}
                   >
                     <Icon className="h-4 w-4 shrink-0" />
-                    {!collapsed && <span className="truncate">{group.label}</span>}
+                    {!collapsed && (
+                      <span className="truncate">
+                        {group.children.length === 1 ? group.children[0].label : group.label}
+                      </span>
+                    )}
                   </Link>
                 </li>
               );

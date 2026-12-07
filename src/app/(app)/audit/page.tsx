@@ -62,6 +62,7 @@ export default async function AuditPage({
         title="Audit log"
       />
 
+      {!integrity.valid && (
       <Card
         className={`mb-5 ${
           integrity.valid ? 'border-success/40 bg-success/5' : 'border-destructive/40 bg-destructive/5'
@@ -87,6 +88,7 @@ export default async function AuditPage({
           </div>
         </CardContent>
       </Card>
+      )}
 
       <Card>
         <CardContent className="p-4">

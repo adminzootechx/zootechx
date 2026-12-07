@@ -81,9 +81,7 @@ export default async function VaultPage({
           <EmptyState
             icon={KeyRound}
             title={q ? 'Nothing matches' : 'Vault is empty'}
-            description={q
-              ? 'Try a different search.'
-              : 'Store API keys and environment secrets here instead of in a shared document.'}
+            description={q ? 'Try a different search.' : undefined}
             action={!q && canCreate ? <NewCredentialDialog /> : undefined}
           />
         </Card>
