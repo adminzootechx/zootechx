@@ -60,7 +60,6 @@ export default async function AuditPage({
     <>
       <PageHeader
         title="Audit log"
-        subtitle="Append-only and hash-chained. Every entry links to the one before it."
       />
 
       <Card

@@ -66,7 +66,6 @@ export default async function FollowUpsPage({
     <>
       <PageHeader
         title="Follow-ups"
-        subtitle="Your queue across email, WhatsApp, calls and meetings."
       />
 
       <div className="mb-4">

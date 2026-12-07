@@ -16,7 +16,7 @@ export const RESOURCES = [
   'dashboard', 'lead', 'client', 'followup', 'sow', 'project',
   'milestone', 'progresslog', 'issue', 'task', 'invoice', 'payment', 'expense',
   'credential', 'brand', 'campaign', 'user', 'audit', 'settings',
-  'portal', 'notification', 'report',
+  'portal', 'notification', 'report', 'attendance', 'leave',
 ] as const;
 
 export type Resource = (typeof RESOURCES)[number];
@@ -51,12 +51,16 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     'expense:read', 'expense:create', 'expense:update', 'expense:approve',
     'credential:read', 'credential:reveal',
     'brand:read', 'campaign:read',
+    'attendance:read', 'attendance:create', 'attendance:update',
+    'leave:read', 'leave:create', 'leave:approve',
     'user:read', 'user:create', 'user:update', 'user:delete',
     'notification:read', 'notification:update',
     'settings:read',
   ],
 
   SALES: [
+    // Their own attendance and leave only.
+    'attendance:read', 'attendance:create', 'leave:read', 'leave:create',
     'dashboard:read',
     'lead:read', 'lead:create', 'lead:update', 'lead:delete', 'lead:comment',
     'client:read', 'client:create', 'client:update',
@@ -70,6 +74,8 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   ],
 
   DEVELOPER: [
+    // Their own attendance and leave only.
+    'attendance:read', 'attendance:create', 'leave:read', 'leave:create',
     'dashboard:read',
     'project:read', 'project:update',
     'milestone:read', 'milestone:update',
@@ -77,12 +83,15 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     'issue:read', 'issue:create', 'issue:update',
     'task:read', 'task:create', 'task:update', 'task:delete',
     'sow:read',
-    'credential:read', 'credential:reveal',
+    // Names only. Seeing a secret takes a per-record grant from a Super Admin.
+    'credential:read',
     'client:read',
     'notification:read', 'notification:update',
   ],
 
   MARKETING: [
+    // Their own attendance and leave only.
+    'attendance:read', 'attendance:create', 'leave:read', 'leave:create',
     'dashboard:read',
     'brand:read', 'brand:create', 'brand:update',
     'campaign:read', 'campaign:create', 'campaign:update',
@@ -165,6 +174,25 @@ export function hasRecordGrant(
   return (actor.grants ?? []).includes(`${resource}:${action}:${recordId}`);
 }
 
+/** Staff who see the vault list but need a grant for each secret they open. */
+export const VAULT_GRANTABLE_ROLES: Role[] = ['DEVELOPER', 'MARKETING'];
+
+/**
+ * May this person see this one secret?
+ *
+ * Not `can(actor, 'credential', 'reveal')`: that answers true for anyone holding
+ * a grant on *any* record, which would turn access to one secret into access to
+ * all of them.
+ */
+export function canRevealCredential(
+  actor: Pick<Actor, 'role' | 'grants'>,
+  credentialId: string
+): boolean {
+  if (!can(actor, 'credential', 'read')) return false;
+  if (hasPermission({ role: actor.role }, 'credential:reveal')) return true;
+  return hasRecordGrant(actor, 'credential', 'reveal', credentialId);
+}
+
 /** True when the role may only touch its own records for this permission. */
 export function isOwnScoped(role: Role, resource: Resource, action: Action): boolean {
   if (role === 'SUPER_ADMIN' || role === 'SUB_ADMIN') return false;
@@ -177,6 +205,10 @@ export function isOwnScoped(role: Role, resource: Resource, action: Action): boo
  */
 export function scopeFilter(actor: Actor, resource: Resource): Record<string, unknown> {
   if (actor.role === 'SUPER_ADMIN' || actor.role === 'SUB_ADMIN') return {};
+  // Attendance and leave are personal: staff see their own and nobody else's.
+  if (actor.role !== 'CLIENT' && (resource === 'attendance' || resource === 'leave')) {
+    return { userId: actor.id };
+  }
 
   switch (actor.role) {
     case 'SALES':

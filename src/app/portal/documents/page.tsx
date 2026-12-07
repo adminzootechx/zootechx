@@ -1,3 +1,4 @@
+import { cleanInline } from '@/lib/sow/format';
 import type { Metadata } from 'next';
 import { Download, FileCheck2, FileText } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -27,9 +28,6 @@ export default async function PortalDocuments() {
     <>
       <div className="mb-6">
         <h1 className="text-2xl font-semibold tracking-tight">Documents</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Statements of work, their scope, and signature records.
-        </p>
       </div>
 
       {sows.length === 0 ? (
@@ -48,7 +46,7 @@ export default async function PortalDocuments() {
                 <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="truncate font-semibold">{sow.title}</h2>
+                      <h2 className="truncate font-semibold">{cleanInline(sow.title)}</h2>
                       <StatusBadge status={sow.status} />
                     </div>
                     <p className="mt-0.5 text-xs text-muted-foreground">

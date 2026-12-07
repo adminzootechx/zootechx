@@ -84,19 +84,10 @@ export default async function TodoPage({
     canRewrite: canManage || t.createdById === user.id,
   }));
 
-  const subtitle = calendar
-    ? canManage
-      ? 'The marketing team’s work, day by day. Click a date to add to it — for yourself or anyone on the team.'
-      : 'Your marketing work, day by day. Click a date to add to it.'
-    : canManage
-      ? `Every ${cfg.label} to-do across the team. Filter by person, or put one on anyone’s list.`
-      : 'Your own list. Only you and the admins can see it.';
-
   return (
     <>
       <PageHeader
         title={calendar ? `${cfg.label} calendar` : `${cfg.label} to-do`}
-        subtitle={subtitle}
       />
       {calendar ? (
         <TodoCalendar

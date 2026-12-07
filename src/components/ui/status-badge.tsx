@@ -6,7 +6,7 @@ import { Badge, type BadgeProps } from './badge';
  */
 const VARIANTS: Record<string, BadgeProps['variant']> = {
   // Invoice
-  DRAFT: 'muted', PENDING_APPROVAL: 'warning', SENT: 'default',
+  DRAFT: 'muted', PENDING_APPROVAL: 'warning', SENT: 'default', NOT_SENT: 'warning',
   PARTIALLY_PAID: 'warning', PAID: 'success', OVERDUE: 'destructive',
   CANCELLED: 'muted', WRITTEN_OFF: 'muted',
   // Payment

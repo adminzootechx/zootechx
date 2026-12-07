@@ -9,6 +9,10 @@ import {
 } from '@/components/ui/select';
 import { SearchBox } from '@/components/ui/search-box';
 import { EmptyState } from '@/components/ui/empty-state';
+import { Badge } from '@/components/ui/badge';
+import {
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+} from '@/components/ui/table';
 import { useToast } from '@/components/ui/toast';
 import { cn } from '@/lib/utils';
 import { setTodoDoneAction } from '@/server/actions/todo';
@@ -105,6 +109,11 @@ export function TodoList({
             <Button onClick={() => setAdding(true)}><Plus />Add a to-do</Button>
           ) : undefined}
         />
+      ) : team === 'software' ? (
+        <TodoTable
+          items={[...open, ...done]} today={today} openCount={open.length}
+          onToggle={toggle} onOpen={setOpenItem}
+        />
       ) : (
         <div className="space-y-6">
           <Section title="To do" count={open.length}>
@@ -146,6 +155,110 @@ export function TodoList({
   );
 }
 
+/** The software list as a table: task, who, by when, and where it stands. */
+function TodoTable({
+  items, today, openCount, onToggle, onOpen,
+}: {
+  items: TodoItem[];
+  today: string;
+  openCount: number;
+  onToggle: (item: TodoItem) => void;
+  onOpen: (item: TodoItem) => void;
+}) {
+  return (
+    <>
+      <p className="mb-2 text-sm text-muted-foreground">
+        {openCount} open · {items.length - openCount} done
+      </p>
+      <div className="sm:rounded-xl sm:border sm:bg-card">
+        <Table>
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead className="w-12"><span className="sr-only">Done</span></TableHead>
+              <TableHead>Task</TableHead>
+              <TableHead className="w-48">Assigned person</TableHead>
+              <TableHead className="w-36">Due date</TableHead>
+              <TableHead className="w-32">Status</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {items.map((t) => {
+              const status = statusOf(t, today);
+              return (
+                <TableRow key={t.id} className="cursor-pointer" onClick={() => onOpen(t)}>
+                  <TableCell data-label="Done">
+                    <Tick item={t} onToggle={() => onToggle(t)} />
+                  </TableCell>
+                  <TableCell data-label="Task">
+                    <div className="min-w-0 text-right sm:text-left">
+                      {/* A real button, so the row can be opened from the keyboard. */}
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); onOpen(t); }}
+                        className={cn(
+                          'text-right font-medium hover:underline sm:text-left',
+                          t.done && 'text-muted-foreground line-through'
+                        )}
+                      >
+                        {t.title}
+                      </button>
+                      {t.addedBy && <p className="text-xs text-muted-foreground">added by {t.addedBy}</p>}
+                    </div>
+                  </TableCell>
+                  <TableCell data-label="Assigned person">
+                    {t.assignee?.name ?? <span className="text-muted-foreground">Unassigned</span>}
+                  </TableCell>
+                  <TableCell data-label="Due date" className="whitespace-nowrap tabular-nums">
+                    {t.day ? shortDay(t.day) : <span className="text-muted-foreground">No date</span>}
+                  </TableCell>
+                  <TableCell data-label="Status">
+                    <Badge variant={status.variant}>{status.label}</Badge>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </div>
+    </>
+  );
+}
+
+function statusOf(item: TodoItem, today: string) {
+  if (item.done) return { label: 'Done', variant: 'success' as const };
+  if (item.day !== null && item.day < today) return { label: 'Overdue', variant: 'destructive' as const };
+  if (item.day === today) return { label: 'Due today', variant: 'warning' as const };
+  return { label: 'To do', variant: 'muted' as const };
+}
+
+function shortDay(day: string) {
+  return new Date(`${day}T12:00:00Z`).toLocaleDateString('en-IN', {
+    day: 'numeric', month: 'short', timeZone: 'UTC',
+  });
+}
+
+function Tick({ item, onToggle }: { item: TodoItem; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={item.done}
+      aria-label={item.done ? `Mark "${item.title}" not done` : `Mark "${item.title}" done`}
+      // Ticking it off must not also open it.
+      onClick={(e) => { e.stopPropagation(); onToggle(); }}
+      onKeyDown={(e) => e.stopPropagation()}
+      className={cn(
+        'flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-colors',
+        item.done
+          ? 'border-primary bg-primary text-primary-foreground'
+          : 'border-muted-foreground/40 hover:border-primary'
+      )}
+    >
+      {item.done && <Check className="h-3 w-3" strokeWidth={3} />}
+    </button>
+  );
+}
+
 function Section({ title, count, children }: { title: string; count: number; children: React.ReactNode }) {
   return (
     <section>
@@ -180,23 +293,7 @@ function Row({
       }}
       className="flex cursor-pointer items-center gap-3 px-3 py-2.5 transition-colors hover:bg-accent/50 focus-visible:bg-accent/50 focus-visible:outline-none"
     >
-      <button
-        type="button"
-        role="checkbox"
-        aria-checked={item.done}
-        aria-label={item.done ? `Mark "${item.title}" not done` : `Mark "${item.title}" done`}
-        // Ticking it off must not also open it.
-        onClick={(e) => { e.stopPropagation(); onToggle(); }}
-        onKeyDown={(e) => e.stopPropagation()}
-        className={cn(
-          'flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-colors',
-          item.done
-            ? 'border-primary bg-primary text-primary-foreground'
-            : 'border-muted-foreground/40 hover:border-primary'
-        )}
-      >
-        {item.done && <Check className="h-3 w-3" strokeWidth={3} />}
-      </button>
+      <Tick item={item} onToggle={onToggle} />
 
       <div className="min-w-0 flex-1">
         <p className={cn('truncate text-sm', item.done && 'text-muted-foreground line-through')}>
@@ -221,9 +318,7 @@ function Row({
           )}
         >
           {overdue ? 'Overdue · ' : dueToday ? 'Today · ' : ''}
-          {new Date(`${item.day}T12:00:00Z`).toLocaleDateString('en-IN', {
-            day: 'numeric', month: 'short', timeZone: 'UTC',
-          })}
+          {shortDay(item.day)}
         </span>
       )}
     </div>

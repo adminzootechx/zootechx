@@ -9,7 +9,7 @@ import {
   requirePermission, requestContext, requireAuth,
   grantSudo, isSudoActive, SudoRequiredError,
 } from '@/lib/session';
-import { hasRecordGrant, can } from '@/lib/rbac';
+import { canRevealCredential, VAULT_GRANTABLE_ROLES } from '@/lib/rbac';
 import { credentialSchema, sudoSchema } from '@/lib/validators';
 import type { ActionResult } from './billing';
 
@@ -22,7 +22,8 @@ import type { ActionResult } from './billing';
  *  - Every reveal and copy writes a CredentialAccess row AND an audit entry.
  *  - CRITICAL secrets additionally require sudo mode (a password re-entry
  *    within the last 10 minutes).
- *  - A non-admin needs an explicit per-record PermissionGrant.
+ *  - A non-admin needs an explicit per-record PermissionGrant, which only a
+ *    Super Admin can give or take away.
  */
 
 function fail<T = unknown>(err: unknown): ActionResult<T> {
@@ -95,16 +96,12 @@ export async function revealSecretAction(
     const user = await requireAuth();
     const ctx = await requestContext();
 
-    const credential = await prisma.credential.findUniqueOrThrow({
-      where: { id: credentialId },
+    const credential = await prisma.credential.findFirst({
+      where: { id: credentialId, deletedAt: null },
     });
+    if (!credential) return { ok: false, error: 'That credential no longer exists.' };
 
-    // Role permission OR an explicit per-record grant.
-    const allowed =
-      can(user, 'credential', 'reveal') ||
-      hasRecordGrant(user, 'credential', 'reveal', credentialId);
-
-    if (!allowed) {
+    if (!canRevealCredential(user, credentialId)) {
       await audit({
         actorId: user.id, actorEmail: user.email, actorRole: user.role,
         action: 'credential.reveal_denied', entity: 'credential', entityId: credentialId,
@@ -157,8 +154,11 @@ export async function logCredentialCopyAction(credentialId: string): Promise<Act
   try {
     const user = await requireAuth();
     const ctx = await requestContext();
-    const credential = await prisma.credential.findUniqueOrThrow({
-      where: { id: credentialId },
+    if (!canRevealCredential(user, credentialId)) {
+      return { ok: false, error: 'You do not have access to this credential.' };
+    }
+    const credential = await prisma.credential.findFirstOrThrow({
+      where: { id: credentialId, deletedAt: null },
       select: { name: true },
     });
 
@@ -233,6 +233,58 @@ export async function deleteCredentialAction(id: string): Promise<ActionResult> 
       actorId: user.id, actorEmail: user.email, actorRole: user.role,
       action: 'credential.delete', entity: 'credential', entityId: id,
       summary: `Deleted credential "${credential.name}"`,
+      ip: ctx.ip,
+    });
+
+    revalidatePath('/vault');
+    return { ok: true };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** Give or take away one person's access to one secret. */
+export async function setCredentialAccessAction(
+  credentialId: string,
+  userId: string,
+  allowed: boolean
+): Promise<ActionResult> {
+  try {
+    const user = await requirePermission('credential', 'assign');
+    const ctx = await requestContext();
+
+    const [credential, target] = await Promise.all([
+      prisma.credential.findFirst({
+        where: { id: String(credentialId), deletedAt: null },
+        select: { id: true, name: true },
+      }),
+      prisma.user.findFirst({
+        where: { id: String(userId), deletedAt: null, role: { in: VAULT_GRANTABLE_ROLES } },
+        select: { id: true, email: true },
+      }),
+    ]);
+    if (!credential) return { ok: false, error: 'That credential no longer exists.' };
+    if (!target) return { ok: false, error: 'That person cannot be given vault access.' };
+
+    const grant = {
+      userId: target.id, resource: 'credential', resourceId: credential.id, action: 'reveal',
+    };
+
+    if (allowed) {
+      await prisma.permissionGrant.upsert({
+        where: { userId_resource_resourceId_action: grant },
+        create: { ...grant, grantedById: user.id },
+        update: { grantedById: user.id, expiresAt: null },
+      });
+    } else {
+      await prisma.permissionGrant.deleteMany({ where: grant });
+    }
+
+    await audit({
+      actorId: user.id, actorEmail: user.email, actorRole: user.role,
+      action: allowed ? 'credential.access_grant' : 'credential.access_revoke',
+      entity: 'credential', entityId: credential.id,
+      summary: `${allowed ? 'Gave' : 'Removed'} ${target.email} access to "${credential.name}"`,
       ip: ctx.ip,
     });
 

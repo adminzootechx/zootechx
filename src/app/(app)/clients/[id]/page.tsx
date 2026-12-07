@@ -9,10 +9,12 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { invoiceStatusKey } from '@/lib/billing/status';
 import { Progress } from '@/components/ui/misc';
 import { formatMoney, toMinor, toNumber } from '@/lib/billing/money';
 import { formatDate } from '@/lib/utils';
 import { NewInvoiceButton } from '../../invoices/new-invoice-button';
+import { EditClientButton } from './edit-client';
 
 export const metadata: Metadata = { title: 'Client' };
 
@@ -33,7 +35,7 @@ export default async function ClientDetail({ params }: { params: Promise<{ id: s
         take: 12,
         select: {
           id: true, number: true, total: true, balanceDue: true,
-          currency: true, status: true, issueDate: true, dueDate: true,
+          currency: true, status: true, issueDate: true, dueDate: true, sentAt: true,
         },
       },
       portalUsers: { select: { id: true, name: true, email: true, lastLoginAt: true } },
@@ -68,7 +70,33 @@ export default async function ClientDetail({ params }: { params: Promise<{ id: s
             <p className="mt-1 text-sm text-muted-foreground">{client.legalName}</p>
           )}
         </div>
-        {can(user, 'invoice', 'create') && <NewInvoiceButton clientId={client.id} />}
+        <div className="flex flex-wrap items-center gap-2">
+          {can(user, 'client', 'update') && (
+            <EditClientButton
+              id={client.id}
+              values={{
+                name: client.name,
+                legalName: client.legalName ?? '',
+                email: client.email,
+                phone: client.phone ?? '',
+                website: client.website ?? '',
+                addressLine1: client.addressLine1 ?? '',
+                addressLine2: client.addressLine2 ?? '',
+                city: client.city ?? '',
+                stateCode: client.stateCode ?? '',
+                postalCode: client.postalCode ?? '',
+                country: client.country,
+                gstin: client.gstin ?? '',
+                pan: client.pan ?? '',
+                currency: client.currency,
+                paymentTermDays: String(client.paymentTermDays),
+                applyTds: client.applyTds,
+                notes: client.notes ?? '',
+              }}
+            />
+          )}
+          {can(user, 'invoice', 'create') && <NewInvoiceButton clientId={client.id} />}
+        </div>
       </div>
 
       <div className="grid gap-5 lg:grid-cols-3">
@@ -94,7 +122,7 @@ export default async function ClientDetail({ params }: { params: Promise<{ id: s
                             Issued {formatDate(inv.issueDate)} · due {formatDate(inv.dueDate)}
                           </p>
                         </div>
-                        <StatusBadge status={inv.status} />
+                        <StatusBadge status={invoiceStatusKey(inv.status, inv.sentAt)} />
                         <span className="w-28 text-right text-sm font-medium tabular">
                           {formatMoney(inv.total.toString(), inv.currency)}
                         </span>

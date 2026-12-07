@@ -5,6 +5,7 @@ import { prisma } from '@/lib/db';
 import { requirePagePermission } from '@/lib/session';
 import { scopeFilter, can } from '@/lib/rbac';
 import { PageHeader } from '@/components/layout/app-shell';
+import { ContactsBar } from '@/components/sales/contacts-bar';
 import { Card, CardContent } from '@/components/ui/card';
 import { ClickableRow } from '@/components/ui/clickable-row';
 import {
@@ -83,12 +84,7 @@ export default async function LeadsPage({
   return (
     <>
       <PageHeader
-        title="Leads"
-        subtitle={
-          user.role === 'SALES'
-            ? 'Your pipeline. Duplicate email or phone numbers are caught on creation.'
-            : 'Every lead across the team, with owner and stage.'
-        }
+        title={can(user, 'client', 'read') ? 'Leads & Clients' : 'Leads'}
         action={
           can(user, 'lead', 'create')
             ? <NewLeadDialog owners={owners} autoOpen={params.new === '1'} />
@@ -96,9 +92,9 @@ export default async function LeadsPage({
         }
       />
 
-      <div className="mb-4 flex justify-end">
+      <ContactsBar user={user} active="leads">
         <LeadViewToggle />
-      </div>
+      </ContactsBar>
 
       {board ? (
         <LeadBoard
@@ -154,14 +150,18 @@ export default async function LeadsPage({
                     return (
                       <ClickableRow key={lead.id} href={`/leads/${lead.id}`}>
                         <TableCell data-label="Name">
-                          <Link href={`/leads/${lead.id}`} className="font-medium hover:underline">
-                            {lead.name}
-                          </Link>
-                          {lead.email && (
-                            <p className="truncate text-xs text-muted-foreground">{lead.email}</p>
-                          )}
+                          {/* One block, so on a phone the email sits under the
+                              name instead of beside it. */}
+                          <div className="min-w-0 text-right sm:text-left">
+                            <Link href={`/leads/${lead.id}`} className="font-medium hover:underline">
+                              {lead.name}
+                            </Link>
+                            {lead.email && (
+                              <p className="truncate text-xs text-muted-foreground">{lead.email}</p>
+                            )}
+                          </div>
                         </TableCell>
-                        <TableCell data-label="Company" className="max-w-[160px] truncate">
+                        <TableCell data-label="Company" className="sm:max-w-[160px] sm:truncate">
                           {lead.company ?? '—'}
                         </TableCell>
                         <TableCell data-label="Source">

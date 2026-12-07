@@ -3,39 +3,47 @@
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  Copy, Eye, EyeOff, ExternalLink, KeyRound, Lock, ShieldCheck,
+  Copy, Eye, EyeOff, ExternalLink, KeyRound, Lock, Users,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/misc';
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
 import { useToast } from '@/components/ui/toast';
-import { formatDate } from '@/lib/utils';
+import { ROLE_LABELS } from '@/lib/rbac';
 import {
-  revealSecretAction, logCredentialCopyAction, enterSudoModeAction,
+  revealSecretAction, logCredentialCopyAction, enterSudoModeAction, setCredentialAccessAction,
 } from '@/server/actions/vault';
 
 interface CredentialRow {
-  id: string; name: string; description: string | null;
+  id: string; name: string;
   category: string; environment: string;
   username: string | null; url: string | null;
   sensitivity: 'STANDARD' | 'CRITICAL';
-  createdAt: string; rotatedAt: string | null; expiresAt: string | null;
-  owner: { name: string } | null;
-  _count: { accessLogs: number };
+  expiresAt: string | null;
   canReveal: boolean;
+  grantedUserIds: string[];
+}
+
+interface StaffMember {
+  id: string; name: string; role: 'SUPER_ADMIN' | 'SUB_ADMIN' | 'SALES' | 'DEVELOPER' | 'MARKETING' | 'CLIENT';
 }
 
 export function VaultList({
   credentials,
-  sudoActive,
+  staff,
+  canManage,
+  email,
 }: {
   credentials: CredentialRow[];
-  sudoActive: boolean;
+  staff: StaffMember[];
+  canManage: boolean;
+  email: string;
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -46,6 +54,19 @@ export function VaultList({
   const [sudoPassword, setSudoPassword] = useState('');
   const [sudoError, setSudoError] = useState<string | null>(null);
   const [pendingReveal, setPendingReveal] = useState<string | null>(null);
+  const [accessFor, setAccessFor] = useState<string | null>(null);
+  const accessRow = credentials.find((c) => c.id === accessFor);
+
+  const setAccess = (credentialId: string, userId: string, allowed: boolean) => {
+    startTransition(async () => {
+      const res = await setCredentialAccessAction(credentialId, userId, allowed);
+      if (!res.ok) {
+        toast({ title: 'Could not change access', description: res.error, variant: 'error' });
+        return;
+      }
+      router.refresh();
+    });
+  };
 
   const reveal = (id: string) => {
     if (revealed[id]) {
@@ -110,13 +131,6 @@ export function VaultList({
 
   return (
     <>
-      {sudoActive && (
-        <div className="mb-4 flex items-center gap-2 rounded-lg border border-success/40 bg-success/5 px-3 py-2 text-xs">
-          <ShieldCheck className="h-3.5 w-3.5 text-success" />
-          <span>Sudo mode is active — critical secrets can be revealed without re-entering your password.</span>
-        </div>
-      )}
-
       <div className="grid gap-3 md:grid-cols-2">
         {credentials.map((c) => {
           const isRevealed = Boolean(revealed[c.id]);
@@ -147,10 +161,6 @@ export function VaultList({
                     {expired && <Badge variant="warning">Expired</Badge>}
                   </div>
                 </div>
-
-                {c.description && (
-                  <p className="mb-3 text-xs text-muted-foreground">{c.description}</p>
-                )}
 
                 {c.username && (
                   <div className="mb-2 flex items-center justify-between text-xs">
@@ -191,27 +201,59 @@ export function VaultList({
                       </a>
                     </Button>
                   )}
-                  <span className="ml-auto text-[11px] text-muted-foreground">
-                    {c._count.accessLogs} access{c._count.accessLogs === 1 ? '' : 'es'}
-                  </span>
+                  {canManage && (
+                    <Button size="sm" variant="ghost" onClick={() => setAccessFor(c.id)}>
+                      <Users />
+                      Access{c.grantedUserIds.length ? ` (${c.grantedUserIds.length})` : ''}
+                    </Button>
+                  )}
                 </div>
 
                 {!c.canReveal && (
                   <p className="mt-2 text-[11px] text-muted-foreground">
-                    You do not have reveal access to this credential.
+                    You cannot view this secret. Ask a Super Admin for access.
                   </p>
                 )}
 
-                <p className="mt-2 text-[11px] text-muted-foreground">
-                  Added {formatDate(c.createdAt)}
-                  {c.owner ? ` by ${c.owner.name}` : ''}
-                  {c.rotatedAt ? ` · rotated ${formatDate(c.rotatedAt)}` : ''}
-                </p>
               </CardContent>
             </Card>
           );
         })}
       </div>
+
+      <Dialog open={Boolean(accessRow)} onOpenChange={(open) => !open && setAccessFor(null)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Who can view this secret</DialogTitle>
+            <DialogDescription>
+              {accessRow?.name}. Admins can always view it. Switch on anyone else who needs it.
+            </DialogDescription>
+          </DialogHeader>
+
+          {staff.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              There are no active developers or marketing staff.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {staff.map((person) => (
+                <div key={person.id} className="flex items-center justify-between gap-3 rounded-lg border p-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">{person.name}</p>
+                    <p className="text-xs text-muted-foreground">{ROLE_LABELS[person.role]}</p>
+                  </div>
+                  <Switch
+                    aria-label={`Allow ${person.name}`}
+                    checked={Boolean(accessRow?.grantedUserIds.includes(person.id))}
+                    disabled={pending}
+                    onCheckedChange={(on) => accessRow && setAccess(accessRow.id, person.id, on)}
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={sudoOpen} onOpenChange={setSudoOpen}>
         <DialogContent className="max-w-sm">
@@ -232,24 +274,44 @@ export function VaultList({
             </p>
           )}
 
-          <div className="space-y-1.5">
-            <Label htmlFor="sudo-pw">Password</Label>
-            <Input
-              id="sudo-pw"
-              type="password"
-              value={sudoPassword}
-              onChange={(e) => setSudoPassword(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && confirmSudo()}
-              autoFocus
+          <form
+            className="grid grid-cols-1 gap-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (sudoPassword && !pending) confirmSudo();
+            }}
+          >
+            {/* Gives the password manager somewhere to put the saved email.
+                Without it, it picks the search box on the page behind. */}
+            <input
+              type="text"
+              name="username"
+              autoComplete="username"
+              value={email}
+              readOnly
+              tabIndex={-1}
+              aria-hidden
+              className="sr-only"
             />
-          </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="sudo-pw">Password</Label>
+              <Input
+                id="sudo-pw"
+                type="password"
+                autoComplete="current-password"
+                value={sudoPassword}
+                onChange={(e) => setSudoPassword(e.target.value)}
+                autoFocus
+              />
+            </div>
 
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setSudoOpen(false)}>Cancel</Button>
-            <Button onClick={confirmSudo} loading={pending} disabled={!sudoPassword}>
-              Unlock
-            </Button>
-          </DialogFooter>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setSudoOpen(false)}>Cancel</Button>
+              <Button type="submit" loading={pending} disabled={!sudoPassword}>
+                Unlock
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
     </>

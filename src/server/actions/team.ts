@@ -276,6 +276,13 @@ export async function updateTeamMemberAction(
 
     const roleChanged = target.role !== d.role;
 
+    // Vault access was given to them in their old role.
+    if (roleChanged) {
+      await prisma.permissionGrant.deleteMany({
+        where: { userId: target.id, resource: 'credential' },
+      });
+    }
+
     await prisma.user.update({
       where: { id: target.id },
       data: {

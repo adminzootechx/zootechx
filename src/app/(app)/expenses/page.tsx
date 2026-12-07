@@ -65,7 +65,6 @@ export default async function ExpensesPage({
     <>
       <PageHeader
         title="Expenses"
-        subtitle="Operational costs, with input tax credit tracked separately for GST returns."
       />
 
       <div className="mb-5 grid gap-4 sm:grid-cols-3">

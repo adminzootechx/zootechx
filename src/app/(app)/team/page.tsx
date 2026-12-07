@@ -69,7 +69,6 @@ export default async function TeamPage({
     <>
       <PageHeader
         title="Team"
-        subtitle="Roles determine what each person can see and do. Permissions are enforced server-side."
         action={
           mayAdd ? <NewMemberDialog assignable={assignable} clients={clients} /> : undefined
         }

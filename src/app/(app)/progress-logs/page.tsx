@@ -8,8 +8,11 @@ import { matches, searchTerm } from '@/lib/search';
 import { SearchBox } from '@/components/ui/search-box';
 import { scopeFilter, can } from '@/lib/rbac';
 import { PageHeader } from '@/components/layout/app-shell';
-import { Card, CardContent } from '@/components/ui/card';
-import { Clickable } from '@/components/ui/clickable-row';
+import { Card } from '@/components/ui/card';
+import { ClickableRow } from '@/components/ui/clickable-row';
+import {
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+} from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -57,7 +60,6 @@ export default async function ProgressLogsPage({
     <>
       <PageHeader
         title="Progress logs"
-        subtitle="Daily delivery updates. Logs marked client-visible appear in the client portal."
         action={
           can(user, 'progresslog', 'create') ? (
             <Button asChild>
@@ -86,34 +88,50 @@ export default async function ProgressLogsPage({
         </Card>
       ) : (
         <>
-          <div className="space-y-3">
-            {logs.map((log) => (
-              <Clickable key={log.id} href={`/projects/${log.project.id}`}>
-              <Card className="transition-colors hover:border-foreground/20">
-                <CardContent className="p-4">
-                  <div className="mb-2 flex flex-wrap items-center gap-2">
-                    <Link href={`/projects/${log.project.id}`} className="text-sm font-medium hover:underline">
-                      {log.project.name}
-                    </Link>
-                    <Badge variant="muted">{Number(log.hoursSpent)}h</Badge>
-                    {log.clientVisible && <Badge variant="success">Shared with client</Badge>}
-                    <span className="ml-auto text-xs text-muted-foreground">
-                      {log.author.name} · {formatDate(log.logDate)}
-                    </span>
-                  </div>
-                  <p className="text-sm">{log.summary}</p>
-                  {log.blockers && (
-                    <p className="mt-2 rounded-md bg-destructive/5 p-2 text-xs text-destructive">
-                      Blocked: {log.blockers}
-                    </p>
-                  )}
-                  {log.nextSteps && (
-                    <p className="mt-1.5 text-xs text-muted-foreground">Next: {log.nextSteps}</p>
-                  )}
-                </CardContent>
-              </Card>
-              </Clickable>
-            ))}
+          <div className="sm:rounded-xl sm:border sm:bg-card">
+            <Table>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead className="w-40">Employee</TableHead>
+                  <TableHead className="w-48">Project</TableHead>
+                  <TableHead>Work completed</TableHead>
+                  <TableHead className="w-32">Date</TableHead>
+                  <TableHead className="w-32 text-right">Hours worked</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {logs.map((log) => (
+                  <ClickableRow key={log.id} href={`/projects/${log.project.id}`} className="align-top">
+                    <TableCell data-label="Employee" className="font-medium sm:align-top">
+                      {log.author.name}
+                    </TableCell>
+                    <TableCell data-label="Project" className="sm:align-top">
+                      <Link href={`/projects/${log.project.id}`} className="hover:underline">
+                        {log.project.name}
+                      </Link>
+                    </TableCell>
+                    <TableCell data-label="Work completed" className="sm:align-top">
+                      <div className="min-w-0 space-y-1 text-right sm:text-left">
+                        <p className="whitespace-pre-line break-words">{log.summary}</p>
+                        {log.blockers && (
+                          <p className="text-xs text-destructive">Blocked: {log.blockers}</p>
+                        )}
+                        {log.nextSteps && (
+                          <p className="text-xs text-muted-foreground">Next: {log.nextSteps}</p>
+                        )}
+                        {log.clientVisible && <Badge variant="success">Shared with client</Badge>}
+                      </div>
+                    </TableCell>
+                    <TableCell data-label="Date" className="whitespace-nowrap sm:align-top">
+                      {formatDate(log.logDate)}
+                    </TableCell>
+                    <TableCell data-label="Hours worked" className="tabular sm:text-right sm:align-top">
+                      {Number(log.hoursSpent)} h
+                    </TableCell>
+                  </ClickableRow>
+                ))}
+              </TableBody>
+            </Table>
           </div>
           <div className="mt-4">
             <Pagination page={page} pageCount={pageCount(total)} total={total} />

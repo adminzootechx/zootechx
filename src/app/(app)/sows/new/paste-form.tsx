@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/select';
 import { useToast } from '@/components/ui/toast';
 import { formatMoney } from '@/lib/billing/money';
+import { toBlocks } from '@/lib/sow/format';
 import { previewSowTextAction, createSowFromTextAction } from '@/server/actions/sow';
 
 interface Parsed {
@@ -237,7 +238,10 @@ export function PasteProposalForm({
                     </p>
                     <p className="text-xs text-muted-foreground">
                       {s.body.filter(Boolean).length} lines
-                      {s.table ? ` · ${s.table.rows.length}-row table` : ''}
+                      {s.table ? ` · ${s.table.rows.length}-row price table` : ''}
+                      {toBlocks(s).filter((b) => b.kind === 'table').map((b, t) => (
+                        <span key={t}>{` · ${b.rows.length}-row table`}</span>
+                      ))}
                     </p>
                     {s.table && (
                       <div className="mt-1.5 rounded border">

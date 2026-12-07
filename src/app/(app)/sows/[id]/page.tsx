@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, Download, FileCheck2, FolderKanban, Link2, Rocket, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Download, FileCheck2, FolderKanban, Link2, Pencil, Rocket, ShieldCheck } from 'lucide-react';
 import { prisma } from '@/lib/db';
 import { requirePagePermission } from '@/lib/session';
 import { scopeFilter, can } from '@/lib/rbac';
@@ -13,7 +13,11 @@ import { Progress } from '@/components/ui/misc';
 import { formatMoney } from '@/lib/billing/money';
 import { formatDate, formatDateTime } from '@/lib/utils';
 import { SowActions } from './sow-actions';
+import { isSowEditable } from '@/lib/sow/edit';
 import { sowParty } from '@/lib/sow/party';
+import type { ParsedSection } from '@/lib/sow/parse';
+import { cleanInline } from '@/lib/sow/format';
+import { SectionView } from '@/components/sow/section-view';
 
 export const metadata: Metadata = { title: 'Proposal' };
 
@@ -39,6 +43,7 @@ export default async function SowDetail({ params }: { params: Promise<{ id: stri
   if (!sow) notFound();
 
   const party = sowParty(sow);
+  const sections = (sow.sections as unknown as ParsedSection[] | null) ?? [];
 
   const activeLink = sow.shareLinks.find(
     (l) => !l.revokedAt && l.expiresAt > new Date()
@@ -65,7 +70,7 @@ export default async function SowDetail({ params }: { params: Promise<{ id: stri
       <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-semibold tracking-tight">{sow.title}</h1>
+            <h1 className="text-2xl font-semibold tracking-tight">{cleanInline(sow.title)}</h1>
             <StatusBadge status={sow.status} />
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -85,44 +90,62 @@ export default async function SowDetail({ params }: { params: Promise<{ id: stri
           </p>
         </div>
 
-        <Button variant="outline" asChild>
-          <a href={`/api/sows/${sow.id}/pdf`} target="_blank" rel="noreferrer">
-            <Download />
-            {sow.signature ? 'Signed PDF' : 'PDF'}
-          </a>
-        </Button>
-
-        {canStartProject && (
-          <Button asChild>
-            <Link href={`/projects?new=1&sow=${sow.id}`}>
-              <Rocket />
-              Start project
-            </Link>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <Button variant="outline" asChild>
+            <a href={`/api/sows/${sow.id}/pdf`} target="_blank" rel="noreferrer">
+              <Download />
+              {sow.signature ? 'Signed PDF' : 'PDF'}
+            </a>
           </Button>
-        )}
 
-        <SowActions
-          sowId={sow.id}
-          status={sow.status}
-          clientEmail={party.email}
-          hasActiveLink={Boolean(activeLink)}
-          permissions={{
-            canSend: can(user, 'sow', 'send'),
-            canUpdate: can(user, 'sow', 'update'),
-          }}
-        />
+          {canStartProject && (
+            <Button asChild>
+              <Link href={`/projects?new=1&sow=${sow.id}`}>
+                <Rocket />
+                Start project
+              </Link>
+            </Button>
+          )}
+
+          {can(user, 'sow', 'update') && isSowEditable(sow) && (
+            <Button variant="outline" asChild>
+              <Link href={`/sows/${sow.id}/edit`}>
+                <Pencil />
+                Edit
+              </Link>
+            </Button>
+          )}
+          <SowActions
+            sowId={sow.id}
+            status={sow.status}
+            clientEmail={party.email}
+            hasActiveLink={Boolean(activeLink)}
+            permissions={{
+              canSend: can(user, 'sow', 'send'),
+              canUpdate: can(user, 'sow', 'update'),
+            }}
+          />
+        </div>
       </div>
 
       <div className="grid gap-5 lg:grid-cols-3">
         <div className="space-y-5 lg:col-span-2">
           <Card>
             <CardContent className="space-y-5 p-5 sm:p-6">
-              <Section title="Scope of work" body={sow.scope} />
-              {sow.deliverables && <Section title="Deliverables" body={sow.deliverables} />}
-              {sow.timeline && <Section title="Timeline" body={sow.timeline} />}
-              {sow.assumptions && <Section title="Assumptions" body={sow.assumptions} />}
-              {sow.outOfScope && <Section title="Out of scope" body={sow.outOfScope} />}
-              {sow.paymentTerms && <Section title="Payment terms" body={sow.paymentTerms} />}
+              {/* A pasted proposal keeps everything in `sections`; show all of
+                  it, the way the client will see it. */}
+              {sections.length > 0 ? (
+                <div>{sections.map((section, i) => <SectionView key={i} section={section} />)}</div>
+              ) : (
+                <>
+                  <Section title="Scope of work" body={sow.scope} />
+                  {sow.deliverables && <Section title="Deliverables" body={sow.deliverables} />}
+                  {sow.timeline && <Section title="Timeline" body={sow.timeline} />}
+                  {sow.assumptions && <Section title="Assumptions" body={sow.assumptions} />}
+                  {sow.outOfScope && <Section title="Out of scope" body={sow.outOfScope} />}
+                  {sow.paymentTerms && <Section title="Payment terms" body={sow.paymentTerms} />}
+                </>
+              )}
             </CardContent>
           </Card>
 

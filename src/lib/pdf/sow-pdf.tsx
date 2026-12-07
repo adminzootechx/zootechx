@@ -4,6 +4,7 @@ import {
 } from '@react-pdf/renderer';
 import type { ParsedSection } from '@/lib/sow/parse';
 import { PROPOSAL, ProposalStationery, SIGNATURE } from './letterhead';
+import { cleanInline, columnWeights, toBlocks, type Block } from '@/lib/sow/format';
 
 /**
  * ZootechX proposal document.
@@ -39,6 +40,15 @@ const s = StyleSheet.create({
 
   h2: { fontSize: 18, fontFamily: 'Helvetica-Bold', marginTop: 18, marginBottom: 7 },
   para: { marginBottom: 6 },
+  h3: { fontSize: 12, fontFamily: 'Helvetica-Bold', marginTop: 6, marginBottom: 4 },
+
+  grid: { borderTopWidth: 0.75, borderLeftWidth: 0.75, borderColor: '#000000', marginTop: 4, marginBottom: 10 },
+  gridRow: { flexDirection: 'row' },
+  gridCell: {
+    padding: 5, fontSize: 9.5, lineHeight: 1.35,
+    borderRightWidth: 0.75, borderBottomWidth: 0.75, borderColor: '#000000',
+  },
+  gridHead: { fontFamily: 'Helvetica-Bold', backgroundColor: '#f0f0f0' },
   bullet: { flexDirection: 'row', marginBottom: 3, paddingLeft: 10 },
   bulletDot: { width: 12 },
   bulletText: { flex: 1 },
@@ -95,12 +105,12 @@ const fmtDate = (d: Date) =>
 
 export function SowDocument({ data }: { data: SowPdfData }) {
   return (
-    <Document title={`${data.number} — ${data.title}`} author={data.company.legalName}>
+    <Document title={`${data.number} — ${cleanInline(data.title)}`} author={data.company.legalName}>
       <Page size="A4" style={s.page}>
         <ProposalStationery company={data.company} />
 
         <Text style={s.docTitle}>Statement of Work (SOW)</Text>
-        <Text style={s.docSub}>{data.title}</Text>
+        <Text style={s.docSub}>{cleanInline(data.title)}</Text>
         {/* Not in the sample, which carries its reference elsewhere. Kept small
             and grey: a signed proposal that cannot be cited by number is worse
             than one with a quiet subtitle. */}
@@ -121,20 +131,28 @@ export function SowDocument({ data }: { data: SowPdfData }) {
         {data.sections.map((section, i) => (
           <React.Fragment key={i}>
             <Text style={s.h2} minPresenceAhead={56}>
-              {section.number ? `${section.number}. ` : ''}{section.title}
+              {section.number ? `${section.number}. ` : ''}{cleanInline(section.title)}
             </Text>
 
-            {section.body.map((line, j) => {
-              if (!line) return null;
-              if (line.startsWith('• ')) {
+            {toBlocks(section).map((block, j) => {
+              if (block.kind === 'table') return <PastedTable key={j} table={block} />;
+              if (block.kind === 'bullet') {
                 return (
                   <View key={j} style={s.bullet}>
                     <Text style={s.bulletDot}>•</Text>
-                    <Text style={s.bulletText}>{line.slice(2)}</Text>
+                    <Text style={s.bulletText}>{block.text}</Text>
                   </View>
                 );
               }
-              return <Text key={j} style={s.para}>{line}</Text>;
+              return (
+                <Text
+                  key={j}
+                  style={block.kind === 'heading' ? s.h3 : s.para}
+                  minPresenceAhead={block.kind === 'heading' ? 40 : undefined}
+                >
+                  {block.text}
+                </Text>
+              );
             })}
 
             {section.table && (
@@ -148,7 +166,7 @@ export function SowDocument({ data }: { data: SowPdfData }) {
                 </View>
                 {section.table.rows.map((row, r) => (
                   <View key={r} style={s.tRow}>
-                    <Text style={s.tScope}>{row[0]}</Text>
+                    <Text style={s.tScope}>{cleanInline(row[0])}</Text>
                     <Text style={s.tCost}>{row[1]}</Text>
                   </View>
                 ))}
@@ -199,6 +217,27 @@ export function SowDocument({ data }: { data: SowPdfData }) {
         )}
       </Page>
     </Document>
+  );
+}
+
+/** A table pasted into a section. Rows are kept whole across page breaks. */
+function PastedTable({ table }: { table: Extract<Block, { kind: 'table' }> }) {
+  const weights = columnWeights(table);
+  const total = weights.reduce((a, b) => a + b, 0);
+  const width = (c: number) => `${(weights[c] / total) * 100}%`;
+
+  return (
+    <View style={s.grid}>
+      {[table.header, ...table.rows].map((row, r) => (
+        <View key={r} style={s.gridRow} wrap={false} minPresenceAhead={r === 0 ? 30 : undefined}>
+          {row.map((cell, c) => (
+            <View key={c} style={[s.gridCell, r === 0 ? s.gridHead : {}, { width: width(c) }]}>
+              <Text>{cell}</Text>
+            </View>
+          ))}
+        </View>
+      ))}
+    </View>
   );
 }
 

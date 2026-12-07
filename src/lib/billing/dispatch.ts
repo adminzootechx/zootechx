@@ -126,10 +126,10 @@ export async function approveAndSendInvoice(
     throw new Error('This invoice has been cancelled.');
   }
 
-  // 1. Payment link first — the PDF embeds it.
+  // 1. Payment link first — the email and WhatsApp message carry it.
   const link = await generatePaymentLink(invoiceId);
 
-  // 2. PDF (force a re-render so the link appears on it).
+  // 2. PDF (force a re-render so the stored copy is current).
   const pdfKey = await generateInvoicePdf(invoiceId, true);
 
   // 3. A public, expiring link to view the invoice online.
@@ -209,7 +209,8 @@ export async function approveAndSendInvoice(
       data: {
         status: invoice.status === 'DRAFT' || invoice.status === 'PENDING_APPROVAL' ? 'SENT' : invoice.status,
         isLocked: true,
-        sentAt: invoice.sentAt ?? new Date(),
+        // Only stamped when something actually goes out; see lib/billing/status.
+        sentAt: invoice.sentAt ?? (queued.length ? new Date() : null),
       },
     });
 
@@ -243,7 +244,9 @@ export async function approveAndSendInvoice(
         action: 'invoice.send',
         entity: 'invoice',
         entityId: invoiceId,
-        summary: `Sent ${invoice.number} to ${invoice.clientName} via ${queued.join(' + ') || 'no channel'}`,
+        summary: queued.length
+          ? `Sent ${invoice.number} to ${invoice.clientName} via ${queued.join(' + ')}`
+          : `Approved ${invoice.number} for ${invoice.clientName} without sending it`,
         metadata: { channels: queued, paymentLink: link.url, amount: invoice.total.toString() },
         ip: actor.ip,
       },
@@ -255,7 +258,7 @@ export async function approveAndSendInvoice(
 
   await notify({
     type: 'INVOICE_SENT',
-    title: `Invoice ${invoice.number} sent`,
+    title: `Invoice ${invoice.number} ${queued.length ? 'sent' : 'approved, not sent'}`,
     body: `${amountLabel} to ${invoice.clientName}, due ${dueLabel}.`,
     linkUrl: `/invoices/${invoiceId}`,
     roles: ['SUPER_ADMIN', 'SUB_ADMIN'],

@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import { AlertCircle, Ban, Clock, FileText } from 'lucide-react';
 import { resolveSowToken } from '@/server/actions/sow';
 import type { ParsedSection } from '@/lib/sow/parse';
+import { cleanInline } from '@/lib/sow/format';
+import { SectionView } from '@/components/sow/section-view';
 import { formatMoney } from '@/lib/billing/money';
 import { formatDate, formatDateTime } from '@/lib/utils';
 import { SignForm } from './sign-form';
@@ -85,7 +87,7 @@ export default async function SignPage({ params }: { params: Promise<{ token: st
         <article className="rounded-xl border bg-card p-6 sm:p-8">
           <div className="mb-6 flex flex-col gap-3 border-b pb-6 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0">
-              <h1 className="text-xl font-semibold tracking-tight">{sow.title}</h1>
+              <h1 className="text-xl font-semibold tracking-tight">{cleanInline(sow.title)}</h1>
               <p className="mt-1 text-sm text-muted-foreground">
                 {sow.startDate ? `From ${formatDate(sow.startDate)}` : 'Start date to be confirmed'}
                 {sow.endDate ? ` to ${formatDate(sow.endDate)}` : ''}
@@ -103,9 +105,7 @@ export default async function SignPage({ params }: { params: Promise<{ token: st
               the legacy scope fields here would show the signer a fraction of
               the document they are being asked to agree to. */}
           {sections.length > 0 ? (
-            sections.map((section, i) => (
-              <ParsedSectionView key={i} section={section} currency={sow.currency} />
-            ))
+            sections.map((section, i) => <SectionView key={i} section={section} />)
           ) : (
             <>
               <Section title="Scope of work" body={sow.scope} />
@@ -163,60 +163,6 @@ export default async function SignPage({ params }: { params: Promise<{ token: st
         )}
       </div>
     </main>
-  );
-}
-
-function ParsedSectionView({
-  section,
-  currency,
-}: {
-  section: ParsedSection;
-  currency: string;
-}) {
-  return (
-    <section className="mt-6 first:mt-0">
-      <h2 className="mb-1.5 text-sm font-semibold">
-        {section.number ? `${section.number}. ` : ''}{section.title}
-      </h2>
-
-      {section.body.map((line, i) => {
-        if (!line) return null;
-        if (line.startsWith('\u2022 ')) {
-          return (
-            <p key={i} className="flex gap-2 pl-1 text-sm leading-relaxed text-muted-foreground">
-              <span aria-hidden>&bull;</span>
-              <span>{line.slice(2)}</span>
-            </p>
-          );
-        }
-        return (
-          <p key={i} className="text-sm leading-relaxed text-muted-foreground">
-            {line}
-          </p>
-        );
-      })}
-
-      {section.table && (
-        <div className="mt-2 overflow-x-auto scrollbar-thin rounded-lg border">
-          <table className="w-full text-sm">
-            <thead className="bg-muted/50">
-              <tr className="text-left text-xs uppercase tracking-wide text-muted-foreground">
-                <th className="px-3 py-2 font-medium">{section.table.columns[0]}</th>
-                <th className="px-3 py-2 text-right font-medium">{section.table.columns[1]}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {section.table.rows.map((row, r) => (
-                <tr key={r} className="border-t">
-                  <td className="px-3 py-2">{row[0]}</td>
-                  <td className="px-3 py-2 text-right font-medium tabular">{row[1]}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </section>
   );
 }
 

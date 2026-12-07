@@ -36,6 +36,8 @@ interface InvoiceSummary {
   clientEmail: string | null;
   clientPhone: string | null;
   paymentLinkUrl: string | null;
+  /** False while an approved invoice has never gone to the client. */
+  wasSent: boolean;
 }
 
 export function InvoiceActions({
@@ -54,8 +56,15 @@ export function InvoiceActions({
   const [creditOpen, setCreditOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
 
-  const [sendEmail, setSendEmail] = useState(Boolean(invoice.clientEmail));
-  const [sendWhatsApp, setSendWhatsApp] = useState(Boolean(invoice.clientPhone));
+  const [sendEmail, setSendEmail] = useState(false);
+  const [sendWhatsApp, setSendWhatsApp] = useState(false);
+  const sending = sendEmail || sendWhatsApp;
+  // Both channels start off every time: nothing reaches the client unless chosen.
+  const openSend = () => {
+    setSendEmail(false);
+    setSendWhatsApp(false);
+    setSendOpen(true);
+  };
 
   const [payAmount, setPayAmount] = useState(invoice.balanceDue);
   const [payMethod, setPayMethod] = useState('BANK_TRANSFER');
@@ -70,6 +79,7 @@ export function InvoiceActions({
   const isSettled = invoice.status === 'PAID' || invoice.status === 'CANCELLED';
   const isCreditNote = invoice.kind === 'CREDIT_NOTE';
   const isProforma = invoice.kind === 'PROFORMA';
+  const neverSent = !isDraft && !isSettled && !invoice.wasSent;
 
   /**
    * A proforma asked for money; once it arrives the sale is real and has to sit
@@ -107,10 +117,10 @@ export function InvoiceActions({
 
   return (
     <>
-      {permissions.canSend && !isCreditNote && (isDraft || !invoice.paymentLinkUrl) && (
-        <Button onClick={() => setSendOpen(true)}>
+      {permissions.canSend && !isCreditNote && (isDraft || neverSent || !invoice.paymentLinkUrl) && (
+        <Button onClick={openSend}>
           <Send />
-          {isDraft ? 'Approve & send' : 'Resend'}
+          {isDraft ? 'Approve & send' : neverSent ? 'Send to client' : 'Resend'}
         </Button>
       )}
 
@@ -135,8 +145,8 @@ export function InvoiceActions({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          {permissions.canSend && !isDraft && !isCreditNote && (
-            <DropdownMenuItem onClick={() => setSendOpen(true)}>
+          {permissions.canSend && !isDraft && !neverSent && !isCreditNote && (
+            <DropdownMenuItem onClick={openSend}>
               <Send />
               Resend to client
             </DropdownMenuItem>
@@ -163,11 +173,13 @@ export function InvoiceActions({
       <Dialog open={sendOpen} onOpenChange={setSendOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{isDraft ? 'Approve & send' : 'Resend'} {invoice.number}</DialogTitle>
+            <DialogTitle>
+              {isDraft ? (sending ? 'Approve & send' : 'Approve') : neverSent ? 'Send' : 'Resend'} {invoice.number}
+            </DialogTitle>
             <DialogDescription>
               {isDraft
-                ? 'Sending locks this invoice. Corrections afterwards require a credit note.'
-                : 'The client receives the PDF and payment link again.'}
+                ? 'Approving locks this invoice. Corrections afterwards require a credit note. Switch on a channel to send it now.'
+                : `Switch on how the client should receive the PDF and payment link${neverSent ? '' : ' again'}.`}
             </DialogDescription>
           </DialogHeader>
 
@@ -192,16 +204,17 @@ export function InvoiceActions({
             <Button variant="outline" onClick={() => setSendOpen(false)}>Cancel</Button>
             <Button
               loading={pending}
+              disabled={!isDraft && !sending}
               onClick={() =>
                 run(
                   () => approveAndSendAction(invoice.id, { sendEmail, sendWhatsApp }),
-                  `${invoice.number} dispatched`,
+                  `${invoice.number} ${sending ? 'dispatched' : 'approved'}`,
                   () => setSendOpen(false)
                 )
               }
             >
-              <Send />
-              Send
+              {sending || !isDraft ? <Send /> : <FileCheck />}
+              {sending || !isDraft ? 'Send' : 'Approve'}
             </Button>
           </DialogFooter>
         </DialogContent>

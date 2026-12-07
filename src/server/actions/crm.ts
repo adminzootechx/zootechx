@@ -1,6 +1,8 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import type { Prisma } from '@prisma/client';
+import { clientChanges } from '@/lib/client-edit';
 import { prisma } from '@/lib/db';
 import { audit } from '@/lib/audit';
 import { notify } from '@/lib/notifications';
@@ -9,8 +11,9 @@ import { can, scopeFilter } from '@/lib/rbac';
 import { normaliseEmail, normalisePhoneDigits } from '@/lib/utils';
 import {
   leadSchema, leadBaseSchema, leadNoteSchema, clientSchema, followUpSchema, taskSchema,
-  projectSchema, progressLogSchema, expenseSchema,
+  projectSchema, projectEditSchema, milestoneSchema, progressLogSchema, expenseSchema,
 } from '@/lib/validators';
+import { planTeam, PROJECT_TEAM_ROLES } from '@/lib/project-edit';
 import type { ActionResult } from './billing';
 
 /** Leads, clients, follow-ups, projects, tasks, issues and expenses. */
@@ -305,23 +308,24 @@ export async function updateClientAction(id: string, raw: unknown): Promise<Acti
     }
 
     const user = await requirePermission('client', 'update');
-    const { stateNameFromCode } = await import('@/lib/billing/gst');
-    const d = parsed.data;
 
+    const client = await prisma.client.findFirst({
+      where: { id: String(id), deletedAt: null },
+      select: { id: true, name: true },
+    });
+    if (!client) return { ok: false, error: 'That client no longer exists.' };
+
+    // Invoices keep their own copy of these details, so nothing already
+    // raised changes.
     await prisma.client.update({
-      where: { id },
-      data: {
-        ...d,
-        gstin: d.gstin === '' ? null : d.gstin,
-        website: d.website === '' ? null : d.website,
-        ...(d.stateCode ? { stateName: stateNameFromCode(d.stateCode) } : {}),
-      },
+      where: { id: client.id },
+      data: clientChanges(parsed.data) as Prisma.ClientUncheckedUpdateInput,
     });
 
     await audit({
       actorId: user.id, actorEmail: user.email, actorRole: user.role,
-      action: 'client.update', entity: 'client', entityId: id,
-      summary: `Updated client details`,
+      action: 'client.update', entity: 'client', entityId: client.id,
+      summary: `Updated details for client ${client.name}`,
     });
 
     revalidatePath('/clients');
@@ -546,6 +550,133 @@ export async function createProjectAction(
  * Progress is derived, never entered by hand, so the client portal can't drift
  * from the actual milestone state.
  */
+export async function updateProjectAction(id: string, raw: unknown): Promise<ActionResult> {
+  try {
+    const parsed = projectEditSchema.safeParse(raw);
+    if (!parsed.success) {
+      return { ok: false, error: 'Check the highlighted fields.', fieldErrors: parsed.error.flatten().fieldErrors };
+    }
+
+    // Same people who may create a project: not everyone who may update one.
+    const user = await requirePermission('project', 'create');
+    const d = parsed.data;
+
+    const project = await prisma.project.findFirst({
+      where: { id: String(id) },
+      select: {
+        id: true, code: true, leadDevId: true,
+        members: { select: { userId: true, roleLabel: true } },
+      },
+    });
+    if (!project) return { ok: false, error: 'That project no longer exists.' };
+
+    const leadDevId = d.leadDevId || null;
+    const team = planTeam(project.members, d.memberIds, leadDevId);
+
+    // Anyone being added, or newly made lead, must be active delivery staff.
+    // People already on the project stay valid whatever their role is now.
+    const incoming = team.add.map((m) => m.userId);
+    if (incoming.length) {
+      const eligible = await prisma.user.count({
+        where: {
+          id: { in: incoming }, role: { in: PROJECT_TEAM_ROLES },
+          status: 'ACTIVE', deletedAt: null,
+        },
+      });
+      if (eligible !== incoming.length) {
+        return { ok: false, error: 'Someone on that list cannot be added to a project.' };
+      }
+    }
+
+    await prisma.$transaction([
+      prisma.project.update({
+        where: { id: project.id },
+        data: {
+          name: d.name,
+          description: d.description?.trim() || null,
+          status: d.status,
+          priority: d.priority,
+          leadDevId,
+          startDate: d.startDate ? new Date(d.startDate) : null,
+          targetEndDate: d.targetEndDate ? new Date(d.targetEndDate) : null,
+          budgetHours: d.budgetHours.trim() || null,
+        },
+      }),
+      prisma.projectMember.deleteMany({
+        where: { projectId: project.id, userId: { in: team.remove } },
+      }),
+      prisma.projectMember.createMany({
+        data: team.add.map((m) => ({ ...m, projectId: project.id })),
+      }),
+      ...team.relabel.map((m) =>
+        prisma.projectMember.updateMany({
+          where: { projectId: project.id, userId: m.userId },
+          data: { roleLabel: m.roleLabel },
+        })
+      ),
+    ]);
+
+    await audit({
+      actorId: user.id, actorEmail: user.email, actorRole: user.role,
+      action: 'project.update', entity: 'project', entityId: project.id,
+      summary: `Edited ${project.code} — ${d.name}`,
+      metadata: { added: incoming, removed: team.remove },
+    });
+
+    revalidatePath('/projects');
+    revalidatePath(`/projects/${project.id}`);
+    return { ok: true };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export async function addMilestoneAction(raw: unknown): Promise<ActionResult> {
+  try {
+    const parsed = milestoneSchema.safeParse(raw);
+    if (!parsed.success) {
+      return { ok: false, error: parsed.error.issues[0].message, fieldErrors: parsed.error.flatten().fieldErrors };
+    }
+
+    const user = await requirePermission('milestone', 'create');
+    const d = parsed.data;
+
+    const project = await prisma.project.findFirst({
+      where: { id: d.projectId },
+      select: { id: true, code: true, milestones: { select: { status: true, position: true } } },
+    });
+    if (!project) return { ok: false, error: 'That project no longer exists.' };
+
+    const milestone = await prisma.milestone.create({
+      data: {
+        projectId: project.id,
+        title: d.title,
+        dueDate: d.dueDate ? new Date(d.dueDate) : null,
+        clientVisible: d.clientVisible,
+        position: project.milestones.reduce((max, m) => Math.max(max, m.position), -1) + 1,
+      },
+    });
+
+    // Progress is the share of milestones finished, so a new one lowers it.
+    const done = project.milestones.filter((m) => m.status === 'COMPLETED' || m.status === 'APPROVED').length;
+    await prisma.project.update({
+      where: { id: project.id },
+      data: { progressPct: Math.round((done / (project.milestones.length + 1)) * 100) },
+    });
+
+    await audit({
+      actorId: user.id, actorEmail: user.email, actorRole: user.role,
+      action: 'milestone.create', entity: 'milestone', entityId: milestone.id,
+      summary: `Added milestone "${d.title}" to ${project.code}`,
+    });
+
+    revalidatePath(`/projects/${project.id}`);
+    return { ok: true };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
 export async function updateMilestoneAction(
   id: string,
   status: 'PENDING' | 'IN_PROGRESS' | 'BLOCKED' | 'COMPLETED' | 'APPROVED'

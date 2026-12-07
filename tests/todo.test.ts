@@ -76,8 +76,9 @@ describe('the month grid', () => {
 });
 
 describe('which lists exist', () => {
-  it('knows the four sections', () => {
-    for (const t of ['sales', 'software', 'money', 'marketing']) expect(isTodoTeam(t)).toBe(true);
+  it('knows the sections that have a list', () => {
+    for (const t of ['sales', 'software', 'marketing']) expect(isTodoTeam(t)).toBe(true);
+    expect(isTodoTeam('money')).toBe(false);
   });
 
   it('is not fooled by names every object inherits', () => {
@@ -88,9 +89,8 @@ describe('which lists exist', () => {
 
   it('stores the department tags Task already used, not the URL names', () => {
     expect(TODO_TEAMS.software.department).toBe('dev');
-    expect(TODO_TEAMS.money.department).toBe('finance');
     expect(teamForDepartment('dev')).toBe('software');
-    expect(teamForDepartment('finance')).toBe('money');
+    expect(teamForDepartment('finance')).toBeNull();
     expect(teamForDepartment('marketing')).toBe('marketing');
   });
 

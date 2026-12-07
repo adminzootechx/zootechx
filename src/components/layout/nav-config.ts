@@ -1,5 +1,5 @@
 import {
-  Building2, CalendarDays, ClipboardList, CreditCard, FolderKanban, KeyRound,
+  CalendarCheck, CalendarDays, CalendarOff, ClipboardList, FolderKanban, KeyRound,
   LayoutDashboard, ListChecks, ListTodo, Megaphone, PhoneCall, Receipt,
   ScrollIcon, ScrollText, Settings, UserCog, Users, Wallet,
   type LucideIcon,
@@ -24,6 +24,11 @@ export interface NavChild {
   permission: [Resource, Action];
   /** Shown under the tab strip to explain what this page is for. */
   hint?: string;
+  /**
+   * Pages that share this one entry and are switched between on the page
+   * itself. The entry shows if any is permitted, and opens the first that is.
+   */
+  pages?: Array<{ label: string; href: string; permission: [Resource, Action] }>;
 }
 
 export interface NavGroup {
@@ -45,12 +50,14 @@ export const NAV_GROUPS: NavGroup[] = [
     label: 'Sales',
     icon: Users,
     children: [
-      { label: 'Leads', href: '/leads', icon: Users, permission: ['lead', 'read'],
-        hint: 'People who might buy from you' },
+      { label: 'Leads & Clients', href: '/leads', icon: Users, permission: ['lead', 'read'],
+        hint: 'People who might buy from you, and companies you invoice',
+        pages: [
+          { label: 'Leads', href: '/leads', permission: ['lead', 'read'] },
+          { label: 'Clients', href: '/clients', permission: ['client', 'read'] },
+        ] },
       { label: 'Follow-ups', href: '/follow-ups', icon: PhoneCall, permission: ['followup', 'read'],
         hint: 'Calls and emails you owe someone' },
-      { label: 'Clients', href: '/clients', icon: Building2, permission: ['client', 'read'],
-        hint: 'Companies you invoice' },
       { label: 'Proposals', href: '/sows', icon: ScrollText, permission: ['sow', 'read'],
         hint: 'Scope and price, sent for signature' },
       // Each To-do opens on the same permission as its section's first page,
@@ -77,12 +84,8 @@ export const NAV_GROUPS: NavGroup[] = [
     children: [
       { label: 'Invoices', href: '/invoices', icon: Receipt, permission: ['invoice', 'read'],
         hint: 'What you have billed' },
-      { label: 'Payments', href: '/payments', icon: CreditCard, permission: ['payment', 'read'],
-        hint: 'What has actually come in' },
       { label: 'Expenses', href: '/expenses', icon: Wallet, permission: ['expense', 'read'],
         hint: 'What you have spent' },
-      { label: 'To-do', href: '/todo/money', icon: ListTodo, permission: ['invoice', 'read'],
-        hint: 'What you are working on in money' },
     ],
   },
   {
@@ -91,6 +94,16 @@ export const NAV_GROUPS: NavGroup[] = [
     children: [
       { label: 'Calendar', href: '/todo/marketing', icon: CalendarDays, permission: ['campaign', 'read'],
         hint: 'The marketing team’s work, day by day' },
+    ],
+  },
+  {
+    label: 'Attendance',
+    icon: CalendarCheck,
+    children: [
+      { label: 'Attendance', href: '/attendance', icon: CalendarCheck, permission: ['attendance', 'read'],
+        hint: 'Check in, check out and past days' },
+      { label: 'Leave', href: '/leave', icon: CalendarOff, permission: ['leave', 'read'],
+        hint: 'Apply for leave and see its status' },
     ],
   },
   {
@@ -117,11 +130,11 @@ export const NAV_GROUPS: NavGroup[] = [
 ];
 
 /** Role-specific dashboard titles, matching the spec's named workspaces. */
-export const DASHBOARD_TITLES: Record<string, { title: string; subtitle: string }> = {
-  SUPER_ADMIN: { title: 'Command Centre', subtitle: 'Full operational view across every department' },
-  SUB_ADMIN: { title: 'Operations Desk', subtitle: 'Day-to-day delivery, billing and team throughput' },
-  SALES: { title: 'Sales Radar', subtitle: 'Your pipeline, follow-ups and conversions' },
-  DEVELOPER: { title: 'Dev Pulse', subtitle: 'Your projects, to-dos and delivery status' },
-  MARKETING: { title: 'Marketing Overview', subtitle: 'Your calendar: what is planned, what is late, what got done' },
-  CLIENT: { title: 'Client Portal', subtitle: 'Your projects, documents and invoices' },
+export const DASHBOARD_TITLES: Record<string, { title: string }> = {
+  SUPER_ADMIN: { title: 'Command Centre' },
+  SUB_ADMIN: { title: 'Operations Desk' },
+  SALES: { title: 'Sales Radar' },
+  DEVELOPER: { title: 'Dev Pulse' },
+  MARKETING: { title: 'Marketing Overview' },
+  CLIENT: { title: 'Client Portal' },
 };

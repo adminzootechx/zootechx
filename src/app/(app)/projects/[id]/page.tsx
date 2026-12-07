@@ -12,7 +12,10 @@ import { Progress } from '@/components/ui/misc';
 import { Badge } from '@/components/ui/badge';
 import { formatMoney } from '@/lib/billing/money';
 import { formatDate } from '@/lib/utils';
+import { cleanInline } from '@/lib/sow/format';
 import { MilestoneControls } from './milestone-controls';
+import { AddMilestoneButton, EditProjectButton } from './edit-project';
+import { PROJECT_TEAM_ROLES } from '@/lib/project-edit';
 
 export const metadata: Metadata = { title: 'Project' };
 
@@ -41,6 +44,24 @@ export default async function ProjectDetail({ params }: { params: Promise<{ id: 
   if (!project) notFound();
 
   const canUpdateMilestone = can(user, 'milestone', 'update');
+  const canEdit = can(user, 'project', 'create');
+  // Current members are listed too, so saving never drops someone unnoticed.
+  const staff = canEdit
+    ? await prisma.user.findMany({
+        where: {
+          OR: [
+            { role: { in: PROJECT_TEAM_ROLES }, status: 'ACTIVE', deletedAt: null },
+            { id: { in: project.members.map((m) => m.userId) } },
+          ],
+        },
+        select: { id: true, name: true },
+        orderBy: { name: 'asc' },
+      })
+    : [];
+  const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : '');
+  const finished = ['COMPLETED', 'APPROVED'];
+  const milestonesDone = project.milestones.filter((m) => finished.includes(m.status)).length;
+  const nextMilestone = project.milestones.find((m) => !finished.includes(m.status));
   const totalHours = project.progressLogs.reduce((a, l) => a + Number(l.hoursSpent), 0);
 
   return (
@@ -67,6 +88,23 @@ export default async function ProjectDetail({ params }: { params: Promise<{ id: 
           </p>
         </div>
         <div className="flex shrink-0 gap-2">
+          {canEdit && (
+            <EditProjectButton
+              id={project.id}
+              staff={staff}
+              values={{
+                name: project.name,
+                description: project.description ?? '',
+                status: project.status,
+                priority: project.priority,
+                leadDevId: project.leadDevId ?? '',
+                startDate: day(project.startDate),
+                targetEndDate: day(project.targetEndDate),
+                budgetHours: project.budgetHours ? String(Number(project.budgetHours)) : '',
+                memberIds: project.members.map((m) => m.userId),
+              }}
+            />
+          )}
           {project.stagingUrl && (
             <Button variant="outline" size="sm" asChild>
               <a href={project.stagingUrl} target="_blank" rel="noreferrer">
@@ -86,27 +124,49 @@ export default async function ProjectDetail({ params }: { params: Promise<{ id: 
         </div>
       </div>
 
-      <Card className="mb-5">
-        <CardContent className="p-5">
-          <div className="mb-2 flex items-center justify-between text-sm">
-            <span className="text-muted-foreground">Progress (derived from milestones)</span>
-            <span className="font-semibold tabular">{project.progressPct}%</span>
-          </div>
-          <Progress value={project.progressPct} className="h-2" />
-          <div className="mt-4 grid gap-4 text-sm sm:grid-cols-4">
-            <Stat label="Started" value={project.startDate ? formatDate(project.startDate) : '—'} />
-            <Stat label="Target" value={project.targetEndDate ? formatDate(project.targetEndDate) : '—'} />
-            <Stat label="Budget" value={project.budgetHours ? `${Number(project.budgetHours)} h` : '—'} />
-            <Stat label="Logged (recent)" value={`${totalHours.toFixed(1)} h`} />
-          </div>
-        </CardContent>
-      </Card>
+      {/* The five things people open this page to check, before any detail. */}
+      <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Summary label="Status">
+          <StatusBadge status={project.status} />
+          <p className="mt-2 text-xs text-muted-foreground">
+            {project.targetEndDate ? `Target ${formatDate(project.targetEndDate)}` : 'No target date'}
+          </p>
+        </Summary>
+        <Summary label="Progress">
+          <p className="text-2xl font-semibold tabular">{project.progressPct}%</p>
+          <Progress value={project.progressPct} className="mt-2 h-2" />
+        </Summary>
+        <Summary label="Milestones">
+          <p className="text-2xl font-semibold tabular">
+            {project.milestones.length ? `${milestonesDone} of ${project.milestones.length}` : 'None'}
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {!project.milestones.length
+              ? 'No milestones added yet'
+              : nextMilestone ? `Next: ${nextMilestone.title}` : 'All completed'}
+          </p>
+        </Summary>
+        <Summary label="Team">
+          <p className="text-2xl font-semibold tabular">{project.members.length}</p>
+          <p className="mt-1 truncate text-xs text-muted-foreground">
+            {project.members.map((m) => m.user.name).join(', ') || 'No members assigned'}
+          </p>
+        </Summary>
+      </div>
+
+      <dl className="mb-5 grid grid-cols-2 gap-4 rounded-xl border bg-card p-4 text-sm sm:grid-cols-4">
+        <Stat label="Started" value={project.startDate ? formatDate(project.startDate) : '—'} />
+        <Stat label="Lead developer" value={project.leadDev?.name ?? '—'} />
+        <Stat label="Budget" value={project.budgetHours ? `${Number(project.budgetHours)} h` : '—'} />
+        <Stat label="Logged (recent)" value={`${totalHours.toFixed(1)} h`} />
+      </dl>
 
       <div className="grid gap-5 lg:grid-cols-3">
         <div className="space-y-5 lg:col-span-2">
           <Card>
-            <CardHeader className="pb-3">
+            <CardHeader className="flex-row items-center justify-between space-y-0 pb-3">
               <CardTitle className="text-base">Milestones</CardTitle>
+              {can(user, 'milestone', 'create') && <AddMilestoneButton projectId={project.id} />}
             </CardHeader>
             <CardContent className="pt-0">
               {project.milestones.length === 0 ? (
@@ -139,26 +199,28 @@ export default async function ProjectDetail({ params }: { params: Promise<{ id: 
             <CardHeader className="pb-3">
               <CardTitle className="flex items-center gap-2 text-base">
                 <Clock className="h-4 w-4" />
-                Progress log
+                Recent updates
               </CardTitle>
             </CardHeader>
             <CardContent className="pt-0">
               {project.progressLogs.length === 0 ? (
-                <p className="py-6 text-center text-sm text-muted-foreground">No logs yet.</p>
+                <p className="py-6 text-center text-sm text-muted-foreground">No updates logged yet.</p>
               ) : (
                 <ul className="divide-y">
                   {project.progressLogs.map((log) => (
                     <li key={log.id} className="py-3">
-                      <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-                        <span>
-                          {log.author.name} · {Number(log.hoursSpent)}h
-                          {log.clientVisible && ' · shared with client'}
-                        </span>
-                        <span>{formatDate(log.logDate)}</span>
+                      <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="text-sm font-medium">{log.author.name}</span>
+                        <Badge variant="muted">{Number(log.hoursSpent)} h</Badge>
+                        {log.clientVisible && <Badge variant="success">Shared with client</Badge>}
+                        <span className="ml-auto text-xs text-muted-foreground">{formatDate(log.logDate)}</span>
                       </div>
-                      <p className="text-sm">{log.summary}</p>
+                      <p className="whitespace-pre-line break-words text-sm">{log.summary}</p>
                       {log.blockers && (
                         <p className="mt-1 text-xs text-destructive">Blocked: {log.blockers}</p>
+                      )}
+                      {log.nextSteps && (
+                        <p className="mt-1 text-xs text-muted-foreground">Next: {log.nextSteps}</p>
                       )}
                     </li>
                   ))}
@@ -196,7 +258,7 @@ export default async function ProjectDetail({ params }: { params: Promise<{ id: 
               </CardHeader>
               <CardContent className="pt-0">
                 <Link href={`/sows/${project.sow.id}`} className="text-sm hover:underline">
-                  {project.sow.number} — {project.sow.title}
+                  {project.sow.number} — {cleanInline(project.sow.title)}
                 </Link>
               </CardContent>
             </Card>
@@ -243,11 +305,22 @@ export default async function ProjectDetail({ params }: { params: Promise<{ id: 
   );
 }
 
+function Summary({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <Card>
+      <CardContent className="p-4">
+        <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
+        {children}
+      </CardContent>
+    </Card>
+  );
+}
+
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="font-medium">{value}</p>
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="font-medium">{value}</dd>
     </div>
   );
 }

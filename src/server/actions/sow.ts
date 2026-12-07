@@ -7,9 +7,13 @@ import { audit } from '@/lib/audit';
 import { notify } from '@/lib/notifications';
 import { generateToken, sha256 } from '@/lib/crypto';
 import { requirePermission, requestContext } from '@/lib/session';
+import { scopeFilter } from '@/lib/rbac';
+import { editorText, isSowEditable, normaliseText, scopeFrom } from '@/lib/sow/edit';
+import { sowSections } from '@/lib/sow/render-signed';
 import { deliverMessage, queueEmail } from '@/lib/jobs/outbound';
 import { sowSchema, sowSignSchema } from '@/lib/validators';
 import { parseSowText, type ParsedSection } from '@/lib/sow/parse';
+import { cleanInline } from '@/lib/sow/format';
 import { renderAndStoreSignedSow } from '@/lib/sow/render-signed';
 import { Prisma } from '@prisma/client';
 import type { ActionResult } from './billing';
@@ -318,6 +322,16 @@ export async function signSowAction(raw: unknown): Promise<ActionResult<{ number
     const documentHash = sha256(documentContent(link.sow));
 
     const sow = await prisma.$transaction(async (tx) => {
+      // Claim the proposal first. If it was edited (or signed) since it was
+      // read above, the hash no longer describes it, so nothing is recorded.
+      const claimed = await tx.sow.updateMany({
+        where: { id: link.sow!.id, updatedAt: link.sow!.updatedAt, status: { not: 'SIGNED' } },
+        data: { status: 'SIGNED' },
+      });
+      if (claimed.count !== 1) {
+        throw new Error('This proposal changed while you were signing. Please ask for a new link.');
+      }
+
       await tx.sowSignature.create({
         data: {
           sowId: link.sow!.id,
@@ -476,13 +490,12 @@ export async function createSowFromTextAction(input: {
       };
     }
 
-    const title = (input.title?.trim() || parsed.title || 'Untitled proposal').slice(0, 200);
+    const title = (cleanInline(input.title ?? '') || parsed.title || 'Untitled proposal').slice(0, 200);
     const value = (input.value ?? parsed.detectedValue ?? '0').replace(/[,\s]/g, '');
 
     // The scope column stays populated for the existing detail view and the
     // client portal, which read it directly.
-    const scopeSection = parsed.sections.find((s) => /scope|introduction/i.test(s.title));
-    const scope = (scopeSection?.body.join('\n') || parsed.sections[0].body.join('\n') || title).slice(0, 8000);
+    const scope = scopeFrom(parsed.sections, title);
 
     const count = await prisma.sow.count();
     const sow = await prisma.sow.create({
@@ -509,6 +522,114 @@ export async function createSowFromTextAction(input: {
 
     revalidatePath('/sows');
     return { ok: true, data: { id: sow.id, number: sow.number, sections: parsed.sections.length } };
+  } catch (err) {
+    return { ok: false, error: (err as Error).message };
+  }
+}
+
+/**
+ * Change a proposal that has not been signed.
+ *
+ * Anyone holding a signing link was sent the old wording, so a change cancels
+ * every link and puts the proposal back to Draft: it has to be sent again.
+ */
+export async function updateSowAction(
+  sowId: string,
+  input: { title: string; text: string; value: string; currency: 'INR' | 'USD' }
+): Promise<ActionResult<{ changed: boolean; linksCancelled: number }>> {
+  try {
+    const user = await requirePermission('sow', 'update');
+    const ctx = await requestContext();
+
+    const sow = await prisma.sow.findFirst({
+      where: { id: sowId, ...(scopeFilter(user, 'sow') as Prisma.SowWhereInput) },
+      include: { signature: { select: { id: true } } },
+    });
+    if (!sow) return { ok: false, error: 'That proposal no longer exists.' };
+
+    const signedError = 'This proposal has been signed and can no longer be changed.';
+    if (!isSowEditable(sow)) return { ok: false, error: signedError };
+
+    const title = cleanInline(String(input.title ?? '')).slice(0, 200);
+    if (!title) return { ok: false, error: 'Give the proposal a title.' };
+
+    const value = String(input.value ?? '').replace(/[,\s]/g, '');
+    if (!/^\d{1,12}(\.\d{1,2})?$/.test(value)) {
+      return { ok: false, error: 'Enter the value as a number.' };
+    }
+    if (input.currency !== 'INR' && input.currency !== 'USD') {
+      return { ok: false, error: 'Choose a currency.' };
+    }
+
+    const text = normaliseText(String(input.text ?? ''));
+    if (text.length > 200_000) return { ok: false, error: 'That text is too long.' };
+
+    const changed: string[] = [];
+    if (title !== sow.title) changed.push('title');
+    if (Number(value) !== Number(sow.value) || input.currency !== sow.currency) changed.push('value');
+
+    // Left untouched, the stored sections are kept exactly as they are rather
+    // than parsed a second time.
+    let content: Prisma.SowUpdateManyMutationInput = {};
+    if (text !== editorText(sow.sourceText, sowSections(sow))) {
+      const parsed = parseSowText(text);
+      if (parsed.sections.length === 0) {
+        return {
+          ok: false,
+          error: 'No sections were found. Number your headings like "1. Introduction".',
+        };
+      }
+      content = {
+        sections: parsed.sections as unknown as Prisma.InputJsonValue,
+        sourceText: text,
+        scope: scopeFrom(parsed.sections, title),
+      };
+      changed.push('wording');
+    }
+
+    if (changed.length === 0) return { ok: true, data: { changed: false, linksCancelled: 0 } };
+
+    const linksCancelled = await prisma.$transaction(async (tx) => {
+      // Re-checked in the write itself: a client may be signing this very moment.
+      const updated = await tx.sow.updateMany({
+        where: { id: sow.id, status: { not: 'SIGNED' }, signature: null },
+        data: {
+          ...content,
+          title,
+          value,
+          currency: input.currency,
+          status: 'DRAFT',
+          sentAt: null,
+          viewedAt: null,
+          rejectedAt: null,
+          rejectionReason: null,
+        },
+      });
+      if (updated.count !== 1) throw new Error(signedError);
+
+      const links = await tx.shareLink.updateMany({
+        where: { sowId: sow.id, revokedAt: null },
+        data: { revokedAt: new Date(), revokedById: user.id },
+      });
+      return links.count;
+    });
+
+    await audit({
+      actorId: user.id, actorEmail: user.email, actorRole: user.role,
+      action: 'sow.update', entity: 'sow', entityId: sow.id,
+      summary:
+        `Edited ${sow.number} (${changed.join(', ')})` +
+        (linksCancelled ? ` and cancelled ${linksCancelled} signing link(s)` : ''),
+      metadata: {
+        changed,
+        previous: { title: sow.title, value: sow.value.toString(), currency: sow.currency },
+      },
+      ip: ctx.ip,
+    });
+
+    revalidatePath(`/sows/${sow.id}`);
+    revalidatePath('/sows');
+    return { ok: true, data: { changed: true, linksCancelled } };
   } catch (err) {
     return { ok: false, error: (err as Error).message };
   }

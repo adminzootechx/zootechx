@@ -14,7 +14,6 @@ export default async function SettingsPage() {
     <>
       <PageHeader
         title="Settings"
-        subtitle="Company details and the billing defaults the quick-invoice engine applies automatically."
       />
       <SettingsForm
         company={{

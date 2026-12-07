@@ -82,6 +82,5 @@ export function buildInvoicePdfData(
 
     notes: invoice.notes,
     terms: invoice.terms,
-    paymentLinkUrl: invoice.paymentLinkUrl,
   };
 }

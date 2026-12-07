@@ -1,9 +1,11 @@
 import React from 'react';
+import { ProformaDocument } from './proforma-pdf';
 import {
   Document, Page, Text, View, Image, StyleSheet, renderToBuffer,
 } from '@react-pdf/renderer';
 import { amountInWords, formatAmount, toMinor } from '@/lib/billing/money';
 import { type TaxTreatment } from '@/lib/billing/gst';
+import { printableTerms } from '@/lib/billing/terms';
 import { CONTENT, Letterhead, SIGNATURE } from './letterhead';
 
 /**
@@ -70,6 +72,10 @@ const s = StyleSheet.create({
   payLabel: { width: 74 },
   bold: { fontFamily: 'Helvetica-Bold' },
   note: { marginTop: 10, fontSize: 7.5, color: '#333333' },
+  declaration: {
+    padding: 5, fontSize: 7.5, color: '#333333',
+    borderBottomWidth: 1, borderBottomColor: BORDER,
+  },
 });
 
 export interface InvoicePdfData {
@@ -115,7 +121,6 @@ export interface InvoicePdfData {
 
   notes?: string | null;
   terms?: string | null;
-  paymentLinkUrl?: string | null;
 }
 
 const TITLES = {
@@ -147,10 +152,15 @@ const fmtDate = (d: Date) =>
 const positive = (v: string) => Number(v) > 0.0001;
 
 export function InvoiceDocument({ data }: { data: InvoicePdfData }) {
+  if (data.kind === 'PROFORMA') return <ProformaDocument data={data} />;
   const sym = data.currency === 'INR' ? 'Rs.' : '$';
   const isIntra = data.taxTreatment === 'INTRA_STATE';
   const hasTax = positive(data.cgst) || positive(data.igst);
   const bank = data.company.bank;
+  // Tax invoices and proformas end at the box. A credit note still prints its
+  // reason (held in notes) and terms underneath.
+  const isCreditNote = data.kind === 'CREDIT_NOTE';
+  const terms = printableTerms(data.terms);
 
   const money = (v: string) => `${sym} ${formatAmount(v, data.currency)}`;
 
@@ -251,6 +261,14 @@ export function InvoiceDocument({ data }: { data: InvoicePdfData }) {
             </>
           )}
 
+          {/* GST requires this endorsement on an export under LUT */}
+          {data.taxTreatment === 'EXPORT_LUT' ? (
+            <Text style={s.declaration}>
+              Supply meant for export of services under Letter of Undertaking without payment of
+              integrated tax (Rule 96A of the CGST Rules, 2017).
+            </Text>
+          ) : null}
+
           {/* Payment details */}
           <Text style={s.sectionLabel}>PAYMENT DETAILS</Text>
           <View style={s.row}>
@@ -274,17 +292,8 @@ export function InvoiceDocument({ data }: { data: InvoicePdfData }) {
           </View>
         </View>
 
-        {data.taxTreatment === 'EXPORT_LUT' ? (
-          <Text style={s.note}>
-            Supply meant for export of services under Letter of Undertaking without payment of
-            integrated tax (Rule 96A of the CGST Rules, 2017).
-          </Text>
-        ) : null}
-        {data.terms ? <Text style={s.note}>{data.terms}</Text> : null}
-        {data.notes ? <Text style={s.note}>{data.notes}</Text> : null}
-        {data.paymentLinkUrl && data.kind !== 'CREDIT_NOTE' ? (
-          <Text style={s.note}>Pay online: {data.paymentLinkUrl}</Text>
-        ) : null}
+        {isCreditNote && terms ? <Text style={s.note}>{terms}</Text> : null}
+        {isCreditNote && data.notes ? <Text style={s.note}>{data.notes}</Text> : null}
       </Page>
     </Document>
   );
@@ -321,3 +330,4 @@ function TotalRow({ label, value, bold }: { label: string; value: string; bold?:
 export async function renderInvoicePdf(data: InvoicePdfData): Promise<Buffer> {
   return renderToBuffer(<InvoiceDocument data={data} />);
 }
+

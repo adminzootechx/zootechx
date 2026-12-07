@@ -44,9 +44,6 @@ export default async function AccountPage() {
         </div>
 
         <h1 className="display text-[1.75rem]">Your account</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          What the audit log records you as, and the password only you should know.
-        </p>
 
         <Card className="mt-6">
           <CardContent className="space-y-2 p-5 text-sm">

@@ -43,7 +43,6 @@ export default async function NewSowPage({
     <>
       <PageHeader
         title="New proposal"
-        subtitle="Paste your write-up and it will be laid out on the ZootechX letterhead."
       />
       <PasteProposalForm clients={clients} leads={leads} fromLeadId={fromLead} />
     </>

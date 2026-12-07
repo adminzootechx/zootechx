@@ -53,11 +53,6 @@ export default async function TasksPage({
     <>
       <PageHeader
         title="Tasks"
-        subtitle={
-          user.role === 'SUPER_ADMIN' || user.role === 'SUB_ADMIN'
-            ? 'Cross-departmental work across sales, software and marketing.'
-            : 'Work assigned to you.'
-        }
       />
 
       <div className="mb-4">

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { AlertTriangle, Check, ChevronsUpDown, Copy, ExternalLink, FileText, Loader2, Mail, MessageCircle, Plus, Receipt, Send, Sparkles } from 'lucide-react';
+import { Check, ChevronsUpDown, Copy, ExternalLink, FileText, Loader2, Mail, MessageCircle, Plus, Receipt, Send, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -22,9 +22,12 @@ import {
 /**
  * THE 2-FIELD QUICK INVOICE.
  *
- * Step 1 asks for a client and an amount — nothing else. Everything below the
+ * Step 1 needs only a client and an amount. Everything below the
  * fold is a live, server-computed preview of what those two inputs produce.
  * Step 2 is the "Approve & Send" confirmation. Step 3 shows the result.
+ *
+ * Nothing is saved until step 2 is confirmed (approve, or save as draft), so
+ * going Back to change something cannot leave a second invoice behind.
  */
 
 interface ClientOption {
@@ -111,8 +114,9 @@ export function QuickInvoiceModal({
   const [previewing, setPreviewing] = useState(false);
 
   const [created, setCreated] = useState<{ invoiceId: string; number: string } | null>(null);
-  const [sendEmail, setSendEmail] = useState(true);
-  const [sendWhatsApp, setSendWhatsApp] = useState(true);
+  const [sendEmail, setSendEmail] = useState(false);
+  const [sendWhatsApp, setSendWhatsApp] = useState(false);
+  const sending = sendEmail || sendWhatsApp;
   const [result, setResult] = useState<{ paymentUrl: string; viewUrl: string; channels: string[] } | null>(null);
 
   const pickerRef = useRef<HTMLDivElement>(null);
@@ -126,6 +130,8 @@ export function QuickInvoiceModal({
     setPreview(null);
     setCreated(null);
     setResult(null);
+    setSendEmail(false);
+    setSendWhatsApp(false);
     setShowAdvanced(false);
     setApplyTds(undefined);
     setBasis('EXCLUSIVE');
@@ -161,6 +167,7 @@ export function QuickInvoiceModal({
     }
 
     setPreviewing(true);
+    let stale = false;
     const timer = setTimeout(async () => {
       const res = await previewQuickInvoice({
         clientId: clientId || undefined,
@@ -171,11 +178,15 @@ export function QuickInvoiceModal({
         applyTds,
         kind,
       });
+      if (stale) return;
       if (res.ok && res.data) setPreview(res.data as Preview);
       setPreviewing(false);
     }, 350);
 
-    return () => clearTimeout(timer);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
   }, [amount, clientId, clientName, basis, taxTreatment, applyTds, kind]);
 
   const selectedClient = clients.find((c) => c.id === clientId);
@@ -183,48 +194,70 @@ export function QuickInvoiceModal({
   // otherwise whatever the server resolved from the client's configuration.
   const effectiveTds = applyTds ?? preview?.applyTds ?? false;
   const displayClient = selectedClient?.name || clientName;
-  const currency = (preview?.currency ?? selectedClient?.currency ?? 'INR') as 'INR' | 'USD';
+  const currency = (kind === 'TAX_INVOICE' ? 'INR' : selectedClient?.currency ?? 'INR') as 'INR' | 'USD';
   const canContinue = Boolean(preview && (clientId || clientName.trim()) && Number(amount.replace(/[,\s]/g, '')) > 0);
 
-  const handleCreate = () => {
+  const create = async () => {
+    const res = await createQuickInvoiceAction({
+      clientId: clientId || undefined,
+      clientName: clientId ? undefined : clientName,
+      amount,
+      currency,
+      basis,
+      taxTreatment,
+      kind,
+      description: description || undefined,
+      applyTds,
+    });
+
+    if (!res.ok || !res.data) {
+      toast({ title: 'Could not create invoice', description: res.error, variant: 'error' });
+      return null;
+    }
+    return { invoiceId: res.data.invoiceId, number: res.data.number };
+  };
+
+  const openInvoice = (invoiceId: string) => {
+    onOpenChange(false);
+    router.push(`/invoices/${invoiceId}`);
+  };
+
+  const handleSaveDraft = () => {
     startTransition(async () => {
-      const res = await createQuickInvoiceAction({
-        clientId: clientId || undefined,
-        clientName: clientId ? undefined : clientName,
-        amount,
-        currency,
-        basis,
-        taxTreatment,
-        kind,
-        description: description || undefined,
-        applyTds,
-      });
-
-      if (!res.ok || !res.data) {
-        toast({ title: 'Could not create invoice', description: res.error, variant: 'error' });
-        return;
-      }
-
-      setCreated({ invoiceId: res.data.invoiceId, number: res.data.number });
-      setStep('review');
+      const draft = await create();
+      if (!draft) return;
+      toast({ title: `${draft.number} saved as a draft`, variant: 'success' });
+      openInvoice(draft.invoiceId);
     });
   };
 
   const handleSend = () => {
-    if (!created) return;
     startTransition(async () => {
-      const res = await approveAndSendAction(created.invoiceId, { sendEmail, sendWhatsApp });
+      const invoice = await create();
+      if (!invoice) return;
+
+      const res = await approveAndSendAction(invoice.invoiceId, { sendEmail, sendWhatsApp });
       if (!res.ok || !res.data) {
-        toast({ title: 'Dispatch failed', description: res.error, variant: 'error' });
+        // The draft exists now. Retrying here would raise another one, so
+        // carry on from the draft itself.
+        toast({
+          title: `${invoice.number} was saved as a draft, but ${sending ? 'not sent' : 'not approved'}`,
+          description: res.error,
+          variant: 'error',
+        });
+        openInvoice(invoice.invoiceId);
         return;
       }
+      setCreated(invoice);
       setResult(res.data);
       setStep('done');
       toast({
-        title: `${created.number} sent`,
+        title: `${invoice.number} ${res.data.channels.length ? 'sent' : 'approved'}`,
         description: res.data.channels.length
           ? `Delivered via ${res.data.channels.join(' and ')}.`
-          : 'No delivery channel was available for this client.',
+          : sending
+            ? 'No delivery channel was available for this client.'
+            : 'Nothing was sent to the client.',
         variant: 'success',
       });
       router.refresh();
@@ -238,7 +271,7 @@ export function QuickInvoiceModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-xl">
+      <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto scrollbar-thin">
         {step === 'input' && (
           <>
             <DialogHeader>
@@ -247,7 +280,7 @@ export function QuickInvoiceModal({
                 Quick invoice
               </DialogTitle>
               <DialogDescription>
-                Two fields. Tax, numbering, terms and the payment link are applied automatically.
+                A client and an amount are enough. Tax, numbering, terms and the payment link are applied automatically.
               </DialogDescription>
             </DialogHeader>
 
@@ -290,7 +323,7 @@ export function QuickInvoiceModal({
                         <span className="min-w-0 flex-1">
                           <span className="block truncate font-medium">{c.name}</span>
                           <span className="block truncate text-xs text-muted-foreground">
-                            {c.stateName ?? 'No place of supply set'} · {c.currency}
+                            {c.stateName ?? 'No place of supply set'} · {kind === 'TAX_INVOICE' ? 'INR' : c.currency}
                           </span>
                         </span>
                       </button>
@@ -338,6 +371,22 @@ export function QuickInvoiceModal({
                     autoFocus
                   />
                 </div>
+              </div>
+
+              {/* What is being billed: on the main form, not tucked away. */}
+              <div className="space-y-1.5">
+                <Label htmlFor="qi-desc">Description</Label>
+                <Input
+                  id="qi-desc"
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="What is this bill for? e.g. Website design — phase 1"
+                  maxLength={500}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Printed on the {kind === 'PROFORMA' ? 'proforma' : 'invoice'}. Left empty, it reads
+                  “Professional services”.
+                </p>
               </div>
 
               {/* FIELD 3 — Document */}
@@ -413,27 +462,6 @@ export function QuickInvoiceModal({
                         )}
                       </div>
 
-                      {/*
-                        Without a place of supply the tax engine falls back to
-                        intra-state, which is right for a local walk-in and
-                        wrong for a client in another state. The totals match
-                        either way at the same rate, but the heads do not, and
-                        the heads are what gets filed. Say so before the
-                        invoice is raised rather than after.
-                      */}
-                      {!preview.placeOfSupply
-                        && (preview.treatment === 'INTRA_STATE' || preview.treatment === 'INTER_STATE') && (
-                        <div className="mb-2.5 flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/5 p-2.5 text-xs">
-                          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" />
-                          <span>
-                            This client has no place of supply, so the split is
-                            assumed to be CGST + SGST. If they are in another
-                            state it should be IGST — set their state on the
-                            client record first.
-                          </span>
-                        </div>
-                      )}
-
                       <Row label="Taxable value" value={formatMoney(preview.subTotal, currency)} />
                       {Number(preview.cgst) > 0 && (
                         <>
@@ -486,15 +514,6 @@ export function QuickInvoiceModal({
 
               {showAdvanced && (
                 <div className="space-y-3 rounded-lg border p-3">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="qi-desc">Line description</Label>
-                    <Input
-                      id="qi-desc"
-                      value={description}
-                      onChange={(e) => setDescription(e.target.value)}
-                      placeholder="Professional services"
-                    />
-                  </div>
                   <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <Label htmlFor="qi-tds">Client deducts TDS</Label>
@@ -512,22 +531,22 @@ export function QuickInvoiceModal({
 
             <DialogFooter>
               <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-              <Button onClick={handleCreate} disabled={!canContinue} loading={pending}>
+              <Button onClick={() => setStep('review')} disabled={!canContinue || previewing}>
                 Continue
               </Button>
             </DialogFooter>
           </>
         )}
 
-        {step === 'review' && created && preview && (
+        {step === 'review' && preview && (
           <>
             <DialogHeader>
-              <DialogTitle>Approve &amp; send</DialogTitle>
+              <DialogTitle>{sending ? <>Approve &amp; send</> : 'Approve'}</DialogTitle>
               <DialogDescription>
-                {created.number} is ready.{' '}
+                Nothing is saved yet.{' '}
                 {kind === 'PROFORMA'
                   ? 'A proforma is a request for payment, so it can be replaced if the figures change.'
-                  : 'Sending locks it — corrections then need a credit note.'}
+                  : 'Approving locks it — corrections then need a credit note.'}
               </DialogDescription>
             </DialogHeader>
 
@@ -537,7 +556,7 @@ export function QuickInvoiceModal({
                   <div className="min-w-0">
                     <p className="truncate font-medium">{displayClient}</p>
                     <p className="text-xs text-muted-foreground">
-                      {created.number} · due {formatDate(preview.dueDate)}
+                      {preview.nextNumber} · due {formatDate(preview.dueDate)}
                     </p>
                   </div>
                   <p className="shrink-0 text-xl font-semibold tabular">
@@ -566,17 +585,23 @@ export function QuickInvoiceModal({
               <div className="flex items-start gap-2 rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground">
                 <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 <span>
-                  A print-ready PDF and a payment link are generated on send, and a pending
-                  receivable is opened in the payments ledger.
+                  A print-ready PDF and a payment link are generated on approval, and a pending
+                  receivable is opened in the payments ledger. Switch on Email or WhatsApp to
+                  send it to the client now.
                 </span>
               </div>
             </div>
 
             <DialogFooter>
-              <Button variant="outline" onClick={() => setStep('input')}>Back</Button>
+              <Button variant="outline" onClick={() => setStep('input')} disabled={pending}>
+                Back
+              </Button>
+              <Button variant="outline" onClick={handleSaveDraft} disabled={pending}>
+                Save draft
+              </Button>
               <Button onClick={handleSend} loading={pending}>
-                <Send />
-                Approve &amp; send
+                {sending ? <Send /> : <Check />}
+                {sending ? <>Approve &amp; send</> : 'Approve'}
               </Button>
             </DialogFooter>
           </>
@@ -589,12 +614,14 @@ export function QuickInvoiceModal({
                 <span className="flex h-6 w-6 items-center justify-center rounded-full bg-success/15">
                   <Check className="h-3.5 w-3.5 text-success" />
                 </span>
-                {created.number} sent
+                {created.number} {result.channels.length ? 'sent' : 'approved'}
               </DialogTitle>
               <DialogDescription>
                 {result.channels.length
                   ? `Queued for delivery via ${result.channels.join(' and ')}.`
-                  : 'The invoice was issued, but the client has no email or phone on file.'}
+                  : sending
+                    ? 'The invoice was issued, but the client has no email or phone on file.'
+                    : 'Nothing was sent to the client. Copy a link below to share it yourself.'}
               </DialogDescription>
             </DialogHeader>
 

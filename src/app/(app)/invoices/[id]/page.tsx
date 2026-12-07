@@ -7,16 +7,20 @@ import {
 import { prisma } from '@/lib/db';
 import { requirePagePermission } from '@/lib/session';
 import { scopeFilter, can } from '@/lib/rbac';
+import { printableTerms } from '@/lib/billing/terms';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { invoiceStatusKey } from '@/lib/billing/status';
 import { Separator } from '@/components/ui/misc';
 import { formatMoney, amountInWords, toMinor } from '@/lib/billing/money';
 import { treatmentLabel, stateNameFromCode, type TaxTreatment } from '@/lib/billing/gst';
 import type { CompanySnapshot } from '@/lib/billing/invoice-service';
 import { formatDate, formatDateTime } from '@/lib/utils';
 import { InvoiceActions } from './actions-panel';
+import { DescriptionEditor } from './description-editor';
+import { canEditDescription } from '@/lib/billing/edit';
 
 export const metadata: Metadata = { title: 'Invoice' };
 
@@ -51,6 +55,7 @@ export default async function InvoiceDetailPage({
   const canSend = can(user, 'invoice', 'send');
   const canRecordPayment = can(user, 'payment', 'create');
   const canApprove = can(user, 'invoice', 'approve');
+  const canReword = canEditDescription(user, invoice);
 
   return (
     <>
@@ -64,7 +69,7 @@ export default async function InvoiceDetailPage({
           </Button>
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-semibold tracking-tight">{invoice.number}</h1>
-            <StatusBadge status={invoice.status} />
+            <StatusBadge status={invoiceStatusKey(invoice.status, invoice.sentAt)} />
             {invoice.isLocked && (
               <Badge variant="muted">
                 <Lock className="mr-1 h-3 w-3" />
@@ -115,6 +120,7 @@ export default async function InvoiceDetailPage({
               total: invoice.total.toString(),
               clientEmail: invoice.clientEmail,
               clientPhone: invoice.clientPhone,
+              wasSent: Boolean(invoice.sentAt),
               paymentLinkUrl: invoice.paymentLinkUrl,
             }}
             permissions={{ canSend, canRecordPayment, canApprove }}
@@ -217,7 +223,16 @@ export default async function InvoiceDetailPage({
                   <tbody>
                     {invoice.items.map((item) => (
                       <tr key={item.id} className="border-b last:border-0">
-                        <td className="py-2.5">{item.description}</td>
+                        <td className="py-2.5 pr-2">
+                          <span className="whitespace-pre-line">{item.description}</span>
+                          {canReword && (
+                            <DescriptionEditor
+                              invoiceId={invoice.id}
+                              itemId={item.id}
+                              description={item.description}
+                            />
+                          )}
+                        </td>
                         <td className="py-2.5 text-muted-foreground">{item.sacCode ?? '—'}</td>
                         <td className="py-2.5 text-right tabular">{Number(item.quantity).toFixed(2)}</td>
                         <td className="py-2.5 text-right tabular">
@@ -300,12 +315,12 @@ export default async function InvoiceDetailPage({
                 </p>
               </div>
 
-              {invoice.terms && (
+              {printableTerms(invoice.terms) && (
                 <div className="mt-4">
                   <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                     Terms
                   </p>
-                  <p className="text-xs text-muted-foreground">{invoice.terms}</p>
+                  <p className="text-xs text-muted-foreground">{printableTerms(invoice.terms)}</p>
                 </div>
               )}
               {invoice.notes && (

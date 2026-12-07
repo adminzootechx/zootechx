@@ -38,7 +38,7 @@ export default async function DashboardPage() {
     <>
       {/* The admin dashboard opens with its own headline, which says something
           about the business rather than naming the screen. */}
-      {!admin && <PageHeader title={copy.title} subtitle={copy.subtitle} />}
+      {!admin && <PageHeader title={copy.title} />}
       {admin && (
         <AdminDashboard
           data={await getAdminDashboard()}

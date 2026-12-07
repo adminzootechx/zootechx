@@ -105,13 +105,7 @@ export async function handlePaymentWebhook(
       notes: `Auto-reconciled from ${providerName} webhook`,
     });
 
-    // Close out the PENDING placeholder created at dispatch time.
     if (!result.duplicate) {
-      await prisma.payment.updateMany({
-        where: { invoiceId: invoice.id, status: 'PENDING' },
-        data: { status: 'SUCCESS', paidAt },
-      });
-
       await audit({
         action: 'payment.webhook',
         entity: 'invoice',

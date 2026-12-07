@@ -6,19 +6,18 @@ import type { Action, Resource } from '@/lib/rbac';
  *
  * Each list opens for exactly the people who can already see its section —
  * the permission here is the one that section's own pages check — so a
- * developer finds a Software to-do and nothing about Money. Marketing's list is
+ * developer finds a Software to-do and nothing about Marketing. Marketing's list is
  * drawn as a calendar; the rest as a list.
  */
 export const TODO_TEAMS = {
   sales: { label: 'Sales', department: 'sales', permission: ['lead', 'read'], view: 'list' },
   software: { label: 'Software', department: 'dev', permission: ['project', 'read'], view: 'list' },
-  money: { label: 'Money', department: 'finance', permission: ['invoice', 'read'], view: 'list' },
   marketing: { label: 'Marketing', department: 'marketing', permission: ['campaign', 'read'], view: 'calendar' },
 } as const satisfies Record<string, {
   label: string; department: string; permission: readonly [Resource, Action]; view: 'list' | 'calendar';
 }>;
-// The URL says what the sidebar says ("software", "money"); `department` is
-// what is stored, and follows the tags Task already used — "dev", "finance" —
+// The URL says what the sidebar says ("software"); `department` is
+// what is stored, and follows the tag Task already used — "dev" —
 // so work tagged by the older task screens lands on the right list.
 
 export type TodoTeam = keyof typeof TODO_TEAMS;

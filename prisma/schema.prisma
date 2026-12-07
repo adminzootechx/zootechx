@@ -323,6 +323,10 @@ model User {
   credentialAccess CredentialAccess[]
   notifications    Notification[]
   brandsOwned      Brand[]
+  attendance       Attendance[]       @relation("AttendanceUser")
+  attendanceFixed  Attendance[]       @relation("AttendanceCorrector")
+  leaveRequests    LeaveRequest[]     @relation("LeaveUser")
+  leaveDecisions   LeaveRequest[]     @relation("LeaveDecider")
 
   @@index([role, status])
   @@index([clientId])
@@ -1319,4 +1323,63 @@ model Notification {
 
   @@index([userId, isRead, createdAt])
   @@index([createdAt])
+}
+
+/// One person's working day. `day` is the calendar day in India.
+model Attendance {
+  id     String   @id @default(cuid())
+  userId String
+  user   User     @relation("AttendanceUser", fields: [userId], references: [id], onDelete: Cascade)
+  day    DateTime @db.Date
+
+  checkInAt  DateTime
+  checkOutAt DateTime?
+
+  /// Set when an admin adds or fixes the entry by hand.
+  note          String?
+  correctedById String?
+  correctedBy   User?   @relation("AttendanceCorrector", fields: [correctedById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, day])
+  @@index([day])
+}
+
+enum LeaveType {
+  CASUAL
+  SICK
+  EARNED
+  UNPAID
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+model LeaveRequest {
+  id     String    @id @default(cuid())
+  userId String
+  user   User      @relation("LeaveUser", fields: [userId], references: [id], onDelete: Cascade)
+  type   LeaveType
+  /// Both ends included.
+  fromDay DateTime    @db.Date
+  toDay   DateTime    @db.Date
+  reason  String
+  status  LeaveStatus @default(PENDING)
+
+  decidedById  String?
+  decidedBy    User?     @relation("LeaveDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+  decidedAt    DateTime?
+  decisionNote String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, fromDay])
+  @@index([status, fromDay])
 }

@@ -40,9 +40,19 @@ export function Sidebar({
 
   const groups = NAV_GROUPS.map((group) => ({
     ...group,
-    children: group.children.filter((child) =>
-      can(actor, child.permission[0] as Resource, child.permission[1] as Action)
-    ),
+    children: group.children.flatMap((child) => {
+      const allowed = (child.pages ?? [child]).filter((page) =>
+        can(actor, page.permission[0] as Resource, page.permission[1] as Action)
+      );
+      if (allowed.length === 0) return [];
+      return [{
+        ...child,
+        // With only one of the pages permitted, the entry is simply that page.
+        label: allowed.length === 1 && child.pages ? allowed[0].label : child.label,
+        href: allowed[0].href,
+        paths: allowed.map((page) => page.href),
+      }];
+    }),
   })).filter((group) => group.children.length > 0);
 
   return (
@@ -71,7 +81,7 @@ export function Sidebar({
         <ul className="space-y-0.5">
           {groups.map((group) => {
             const Icon = group.icon;
-            const active = group.children.some((c) => onPage(c.href));
+            const active = group.children.some((c) => c.paths.some(onPage));
 
             // One page inside, or no room to expand: go straight there.
             if (group.children.length === 1 || collapsed) {
@@ -113,7 +123,7 @@ export function Sidebar({
                 {open && (
                   <ul className="ml-[1.4rem] mt-0.5 space-y-0.5 border-l border-rail-foreground/15 pl-2.5">
                     {group.children.map((child) => {
-                      const here = onPage(child.href);
+                      const here = child.paths.some(onPage);
                       return (
                         <li key={child.href}>
                           <Link

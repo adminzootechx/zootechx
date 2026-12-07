@@ -1,3 +1,4 @@
+import { cleanInline } from '@/lib/sow/format';
 import type { Metadata } from 'next';
 import type { Prisma } from '@prisma/client';
 import Link from 'next/link';
@@ -66,7 +67,6 @@ export default async function SowsPage({
     <>
       <PageHeader
         title="Proposals"
-        subtitle="Scope and price, sent to the client to sign. Links expire after 30 days and can be cancelled."
         action={
           <Button asChild>
             <Link2 href="/sows/new">
@@ -112,7 +112,7 @@ export default async function SowsPage({
                         </Link>
                       </TableCell>
                       <TableCell data-label="Title" className="max-w-[240px] truncate">
-                        {sow.title}
+                        {cleanInline(sow.title)}
                       </TableCell>
                       <TableCell data-label="Client" className="text-muted-foreground">
                         {sowParty(sow).name}

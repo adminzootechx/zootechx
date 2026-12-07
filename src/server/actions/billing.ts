@@ -1,6 +1,10 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import type { Prisma } from '@prisma/client';
+import { audit } from '@/lib/audit';
+import { scopeFilter } from '@/lib/rbac';
+import { canEditDescription } from '@/lib/billing/edit';
 import { prisma } from '@/lib/db';
 import { requirePermission, requestContext, AuthorizationError } from '@/lib/session';
 import {
@@ -97,7 +101,7 @@ export async function previewQuickInvoice(input: {
           : ((client?.taxTreatmentOverride as TaxTreatment | null) ?? null),
     });
 
-    const currency = input.currency ?? client?.currency ?? 'INR';
+    const currency = input.kind === 'PROFORMA' ? input.currency ?? client?.currency ?? 'INR' : 'INR';
     const applyTds = input.applyTds ?? client?.applyTds ?? company.applyTdsByDefault;
 
     const tax = calculateTax({
@@ -210,7 +214,6 @@ export async function approveAndSendAction(
 
     revalidatePath('/invoices');
     revalidatePath(`/invoices/${invoiceId}`);
-    revalidatePath('/payments');
 
     return {
       ok: true,
@@ -242,7 +245,6 @@ export async function recordPaymentAction(raw: unknown): Promise<ActionResult> {
 
     revalidatePath('/invoices');
     revalidatePath(`/invoices/${parsed.data.invoiceId}`);
-    revalidatePath('/payments');
 
     return { ok: true, data: { status: result.invoice.status, balance: result.invoice.balanceDue.toString() } };
   } catch (err) {
@@ -375,4 +377,60 @@ export async function searchClientsAction(query: string): Promise<
     select: { id: true, name: true, email: true, stateName: true, currency: true },
   });
   return clients;
+}
+
+/** Reword one line of a draft invoice or proforma. Amounts are never touched. */
+export async function updateInvoiceDescriptionAction(
+  invoiceId: string,
+  itemId: string,
+  description: string
+): Promise<ActionResult<{ changed: boolean }>> {
+  try {
+    const user = await requirePermission('invoice', 'read');
+    const ctx = await requestContext();
+
+    const text = String(description ?? '').trim();
+    if (!text) return { ok: false, error: 'Write a description.' };
+    if (text.length > 500) return { ok: false, error: 'Keep it under 500 characters.' };
+
+    const invoice = await prisma.invoice.findFirst({
+      where: { id: invoiceId, ...(scopeFilter(user, 'invoice') as Prisma.InvoiceWhereInput) },
+      include: { items: { select: { id: true, description: true } } },
+    });
+    if (!invoice) return { ok: false, error: 'That invoice no longer exists.' };
+
+    if (!canEditDescription(user, invoice)) {
+      return { ok: false, error: 'Only a draft can be reworded, by an admin or whoever raised it.' };
+    }
+
+    const item = invoice.items.find((i) => i.id === itemId);
+    if (!item) return { ok: false, error: 'That line is not on this invoice.' };
+    if (item.description === text) return { ok: true, data: { changed: false } };
+
+    await prisma.$transaction(async (tx) => {
+      // The draft check is repeated inside the write, so an invoice being sent
+      // at the same moment cannot be reworded after it is locked.
+      const claimed = await tx.invoice.updateMany({
+        where: { id: invoice.id, status: 'DRAFT', isLocked: false },
+        // Any stored copy now shows the old wording.
+        data: { pdfKey: null, pdfGeneratedAt: null },
+      });
+      if (claimed.count !== 1) throw new Error('This invoice is no longer a draft.');
+
+      await tx.invoiceItem.update({ where: { id: item.id }, data: { description: text } });
+    });
+
+    await audit({
+      actorId: user.id, actorEmail: user.email, actorRole: user.role,
+      action: 'invoice.update', entity: 'invoice', entityId: invoice.id,
+      summary: `Changed a line description on draft ${invoice.number}`,
+      metadata: { itemId: item.id, from: item.description, to: text },
+      ip: ctx.ip, userAgent: ctx.userAgent,
+    });
+
+    revalidatePath(`/invoices/${invoice.id}`);
+    return { ok: true, data: { changed: true } };
+  } catch (err) {
+    return toError(err);
+  }
 }

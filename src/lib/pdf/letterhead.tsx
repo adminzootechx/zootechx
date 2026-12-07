@@ -1,5 +1,6 @@
 import React from 'react';
 import path from 'node:path';
+import { readFile } from 'node:fs/promises';
 import { Font, Image, StyleSheet, Text, View } from '@react-pdf/renderer';
 
 /**
@@ -28,7 +29,7 @@ import { Font, Image, StyleSheet, Text, View } from '@react-pdf/renderer';
  */
 Font.registerHyphenationCallback((word) => [word]);
 
-const asset = (file: string) => path.join(process.cwd(), 'public', 'brand', file);
+const asset = (file: string) => () => readFile(path.join(process.cwd(), 'public', 'brand', file));
 
 export const LOGO = asset('logo.png');
 export const WAVE = asset('wave.png');
@@ -132,3 +133,4 @@ export function ProposalStationery({ company }: { company: StationeryCompany }) 
     </>
   );
 }
+

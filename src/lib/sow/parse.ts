@@ -10,6 +10,8 @@
  *   "## Introduction"      "INTRODUCTION"        "**Introduction**"
  */
 
+import { cleanInline, isRule, isTableLine } from './format';
+
 export interface ParsedSection {
   /** Heading number when the source had one, for stable ordering. */
   number: number | null;
@@ -54,6 +56,8 @@ function matchHeading(
   line: string,
   allowUnnumbered: boolean
 ): { number: number | null; title: string } | null {
+  if (isTableLine(line)) return null;
+
   for (const re of HEADING_PATTERNS) {
     const m = line.match(re);
     if (m) {
@@ -111,7 +115,7 @@ const NUM_LIST = /^\s*\d{1,2}[.)]\s+(?=.{0,200}$)/;
 function asTable(body: string[]): ParsedSection['table'] | undefined {
   const AMOUNT = /(?:₹|Rs\.?|INR|\$|USD)\s?[\d,]+(?:\.\d{1,2})?(?:\s*\+\s*GST)?\s*$/i;
   const rows = body
-    .filter((l) => AMOUNT.test(l))
+    .filter((l) => AMOUNT.test(l) && !isTableLine(l))
     .map((l) => {
       const m = l.match(AMOUNT)!;
       return [l.slice(0, m.index).trim().replace(/[–-]\s*$/, ''), m[0].trim()];
@@ -171,17 +175,21 @@ function collect(raw: string, allowUnnumbered: boolean): ParsedSow {
       continue;
     }
 
+    // A divider before the first heading must not become part of the title.
+    if (!current && isRule(trimmed)) continue;
+
     const heading = matchHeading(trimmed, allowUnnumbered);
     if (heading) {
       if (current) sections.push(current);
-      current = { number: heading.number, title: heading.title, body: [] };
+      current = { number: heading.number, title: cleanInline(heading.title), body: [] };
       continue;
     }
 
     if (!current) {
       // Anything before the first heading is the document title.
-      if (!title && trimmed.length < 120) title = trimmed;
-      else if (title && trimmed.length < 120 && sections.length === 0) title += ` — ${trimmed}`;
+      const text = cleanInline(trimmed);
+      if (!title && text.length < 120) title = text;
+      else if (title && text.length < 120 && sections.length === 0) title += ` — ${text}`;
       continue;
     }
 

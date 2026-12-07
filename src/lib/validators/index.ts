@@ -191,6 +191,28 @@ export const projectSchema = z.object({
   budgetHours: z.string().optional(),
 });
 
+/** The client and proposal a project was started from are not editable. */
+export const projectEditSchema = projectSchema
+  .pick({ name: true, description: true, status: true, priority: true })
+  .extend({
+    leadDevId: z.string().optional(),
+    startDate: z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/, 'Enter a date'),
+    targetEndDate: z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/, 'Enter a date'),
+    budgetHours: z.string().regex(/^\s*(\d{1,7}(\.\d{1,2})?)?\s*$/, 'Enter a number of hours'),
+    memberIds: z.array(z.string()).max(50),
+  })
+  .refine((d) => !d.startDate || !d.targetEndDate || d.targetEndDate >= d.startDate, {
+    path: ['targetEndDate'],
+    message: 'Target delivery cannot be before the start date',
+  });
+
+export const milestoneSchema = z.object({
+  projectId: z.string().min(1),
+  title: z.string().trim().min(2, 'Give the milestone a name').max(160),
+  dueDate: z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/, 'Enter a date'),
+  clientVisible: z.boolean(),
+});
+
 export const progressLogSchema = z.object({
   projectId: z.string().min(1),
   logDate: z.string().min(1),

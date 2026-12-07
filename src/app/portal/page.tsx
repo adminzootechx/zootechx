@@ -58,9 +58,6 @@ export default async function PortalOverview() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Welcome back, {user.name.split(' ')[0]}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Progress on your projects, documents awaiting signature, and anything outstanding.
-        </p>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">

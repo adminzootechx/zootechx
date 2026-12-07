@@ -5,6 +5,8 @@ import { prisma } from '@/lib/db';
 import { requirePagePermission } from '@/lib/session';
 import { can } from '@/lib/rbac';
 import { PageHeader } from '@/components/layout/app-shell';
+import { ContactsBar } from '@/components/sales/contacts-bar';
+import { SearchBox } from '@/components/ui/search-box';
 import { Card, CardContent } from '@/components/ui/card';
 import { ClickableRow } from '@/components/ui/clickable-row';
 import {
@@ -62,17 +64,24 @@ export default async function ClientsPage({
   return (
     <>
       <PageHeader
-        title="Clients"
-        subtitle="The billing directory. Place of supply here drives the GST split on every invoice."
+        title={can(user, 'lead', 'read') ? 'Leads & Clients' : 'Clients'}
       />
+
+      <ContactsBar user={user} active="clients" />
 
       <Card>
         <CardContent className="p-4">
+          <div className="mb-4 flex justify-end">
+            <SearchBox placeholder="Search client name or email…" />
+          </div>
+
           {clients.length === 0 ? (
             <EmptyState
               icon={Building2}
-              title="No clients yet"
-              description="Convert a won lead, or a client is created automatically the first time you invoice a new name."
+              title={params.q ? 'Nothing matches' : 'No clients yet'}
+              description={params.q
+                ? 'Try a different search.'
+                : 'Convert a won lead, or a client is created automatically the first time you invoice a new name.'}
             />
           ) : (
             <>
@@ -95,10 +104,12 @@ export default async function ClientsPage({
                     return (
                       <ClickableRow key={c.id} href={`/clients/${c.id}`}>
                         <TableCell data-label="Client">
-                          <Link href={`/clients/${c.id}`} className="font-medium hover:underline">
-                            {c.name}
-                          </Link>
-                          <p className="truncate text-xs text-muted-foreground">{c.email}</p>
+                          <div className="min-w-0 text-right sm:text-left">
+                            <Link href={`/clients/${c.id}`} className="font-medium hover:underline">
+                              {c.name}
+                            </Link>
+                            <p className="truncate text-xs text-muted-foreground">{c.email}</p>
+                          </div>
                         </TableCell>
                         <TableCell data-label="State">
                           {c.country !== 'India' ? (

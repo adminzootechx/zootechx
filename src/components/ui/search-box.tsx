@@ -45,8 +45,17 @@ export function SearchBox({
       <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
       <Input
         type="search"
+        name="q"
         value={query}
-        onChange={(e) => setQuery(e.target.value)}
+        // Password managers fill the saved email into whichever text box sits
+        // nearest a password field. Nobody types into a box without focus, so
+        // a change that arrives that way is dropped.
+        onChange={(e) => {
+          if (document.activeElement === e.target) setQuery(e.target.value);
+        }}
+        autoComplete="off"
+        data-1p-ignore
+        data-lpignore="true"
         placeholder={placeholder}
         aria-label={placeholder}
         className="pl-9 pr-8 [&::-webkit-search-cancel-button]:hidden"

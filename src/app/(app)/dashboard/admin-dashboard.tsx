@@ -164,7 +164,7 @@ function MoneyView({
           of={formatMoney(data.invoicedFy, 'INR', { compact: true })}
           percent={collectionRate}
           hint={`${data.invoiceCount} invoices issued this year`}
-          href="/payments"
+          href="/invoices"
           tone="highlight"
         />
         <BatteryStat

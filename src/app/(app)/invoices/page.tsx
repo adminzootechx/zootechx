@@ -11,6 +11,7 @@ import {
   Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { invoiceStatusKey } from '@/lib/billing/status';
 import { Pagination } from '@/components/ui/pagination';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StatCard } from '@/components/dashboard/stat-card';
@@ -66,7 +67,7 @@ export default async function InvoicesPage({
       select: {
         id: true, number: true, clientName: true, currency: true,
         total: true, balanceDue: true, status: true,
-        issueDate: true, dueDate: true, kind: true,
+        issueDate: true, dueDate: true, kind: true, sentAt: true,
       },
     }),
     prisma.invoice.count({ where }),
@@ -85,7 +86,6 @@ export default async function InvoicesPage({
     <>
       <PageHeader
         title="Invoices"
-        subtitle="GST-compliant invoices with automatic numbering, tax split and payment links."
         action={<NewInvoiceButton />}
       />
 
@@ -168,7 +168,7 @@ export default async function InvoicesPage({
                             : '—'}
                         </TableCell>
                         <TableCell data-label="Status">
-                          <StatusBadge status={inv.status} />
+                          <StatusBadge status={invoiceStatusKey(inv.status, inv.sentAt)} />
                         </TableCell>
                       </ClickableRow>
                     ))

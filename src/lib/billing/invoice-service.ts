@@ -135,17 +135,23 @@ export async function createQuickInvoice(
   });
 
   // ---- 3. Calculate ----
-  const currency = input.currency ?? client.currency ?? 'INR';
+  const kind = input.kind ?? 'TAX_INVOICE';
+  const sourceCurrency = input.currency ?? (kind === 'TAX_INVOICE' ? 'INR' : client.currency);
+  const currency = kind === 'TAX_INVOICE' ? 'INR' : sourceCurrency;
+  // Recurring schedules may still supply amounts explicitly denominated in USD.
+  const inInvoiceCurrency = (value: string | number) => sourceCurrency === 'USD' && currency === 'INR'
+    ? new Prisma.Decimal(value).mul(process.env.FX_USD_INR_FALLBACK ?? '86.5').toFixed(2)
+    : value;
   const basis = input.basis ?? company.defaultAmountBasis;
   const gstRate = input.gstRate ?? Number(company.defaultGstRate);
   const applyTds = input.applyTds ?? client.applyTds ?? company.applyTdsByDefault;
   const tdsRate = input.tdsRate ?? Number(client.tdsRate ?? company.defaultTdsRate);
 
   const tax = calculateTax({
-    amount: input.amount,
+    amount: inInvoiceCurrency(input.amount),
     basis,
     gstRate,
-    discount: input.discount,
+    discount: input.discount == null ? undefined : inInvoiceCurrency(input.discount),
     treatment,
     applyTds,
     tdsRate,
@@ -165,7 +171,6 @@ export async function createQuickInvoice(
   const fxRate =
     currency === 'INR' ? 1 : Number(process.env.FX_USD_INR_FALLBACK ?? 86.5);
 
-  const kind = input.kind ?? 'TAX_INVOICE';
   const description =
     input.description?.trim() ||
     (input.sowId ? 'Professional services as per SOW' : 'Professional services');
@@ -342,24 +347,36 @@ export async function applyPayment(params: {
 
     const invoice = await tx.invoice.findUniqueOrThrow({ where: { id: invoiceId } });
 
-    const payment = await tx.payment.create({
-      data: {
-        invoiceId,
-        clientId: invoice.clientId,
-        amount: new Prisma.Decimal(toDecimalString(toMinor(amount))),
-        currency: invoice.currency,
-        fxRate: invoice.fxRate,
-        method,
-        status: 'SUCCESS',
-        gatewayPaymentId,
-        gatewayOrderId,
-        reference,
-        tdsDeducted: new Prisma.Decimal(toDecimalString(toMinor(tdsDeducted))),
-        paidAt,
-        notes,
-        recordedById,
-      },
+    // Sending an invoice leaves a PENDING row for the money expected. The
+    // receipt takes that row over: adding a second one and also marking the
+    // pending one successful counted the same money twice. Every field is
+    // written, so nothing of the placeholder survives into the receipt.
+    const receipt = {
+      invoiceId,
+      clientId: invoice.clientId,
+      amount: new Prisma.Decimal(toDecimalString(toMinor(amount))),
+      currency: invoice.currency,
+      fxRate: invoice.fxRate,
+      method,
+      status: 'SUCCESS' as const,
+      gatewayPaymentId: gatewayPaymentId ?? null,
+      gatewayOrderId: gatewayOrderId ?? null,
+      reference: reference ?? null,
+      tdsDeducted: new Prisma.Decimal(toDecimalString(toMinor(tdsDeducted))),
+      paidAt,
+      notes: notes ?? null,
+      recordedById: recordedById ?? null,
+    };
+    const pending = await tx.payment.findFirst({
+      where: { invoiceId, status: 'PENDING' },
+      select: { id: true },
     });
+    const payment = pending
+      ? await tx.payment.update({
+          where: { id: pending.id },
+          data: { ...receipt, createdAt: new Date() },
+        })
+      : await tx.payment.create({ data: receipt });
 
     // Sum every successful receipt, including the TDS the client withheld —
     // TDS is paid to the government on our behalf, so it settles the invoice.
@@ -544,6 +561,12 @@ export async function convertProformaToTaxInvoice(
     throw new Error(`${proforma.number} is cancelled.`);
   }
 
+  // Use the rate captured when the client received the quote.
+  const inRupees = (value: Prisma.Decimal) => proforma.currency === 'INR'
+    ? value : value.mul(proforma.fxRate).toDecimalPlaces(2);
+  const total = inRupees(proforma.total);
+  const taxTotal = inRupees(proforma.cgst).plus(inRupees(proforma.sgst)).plus(inRupees(proforma.igst));
+
   const company = await getCompanyProfile();
   const issueDate = new Date();
 
@@ -571,27 +594,27 @@ export async function convertProformaToTaxInvoice(
         placeOfSupply: proforma.placeOfSupply,
         companySnapshot: proforma.companySnapshot as Prisma.InputJsonValue,
 
-        currency: proforma.currency,
-        fxRate: proforma.fxRate,
+        currency: 'INR',
+        fxRate: 1,
         amountBasis: proforma.amountBasis,
         taxTreatment: proforma.taxTreatment,
         sacCode: proforma.sacCode,
 
-        enteredAmount: proforma.enteredAmount,
-        subTotal: proforma.subTotal,
-        discount: proforma.discount,
+        enteredAmount: inRupees(proforma.enteredAmount),
+        subTotal: inRupees(proforma.subTotal),
+        discount: inRupees(proforma.discount),
         gstRate: proforma.gstRate,
-        cgst: proforma.cgst,
-        sgst: proforma.sgst,
-        igst: proforma.igst,
-        taxTotal: proforma.taxTotal,
-        roundOff: proforma.roundOff,
-        total: proforma.total,
+        cgst: inRupees(proforma.cgst),
+        sgst: inRupees(proforma.sgst),
+        igst: inRupees(proforma.igst),
+        taxTotal,
+        roundOff: total.minus(inRupees(proforma.subTotal)).minus(taxTotal),
+        total,
         tdsRate: proforma.tdsRate,
-        tdsAmount: proforma.tdsAmount,
-        netReceivable: proforma.netReceivable,
+        tdsAmount: inRupees(proforma.tdsAmount),
+        netReceivable: total.minus(inRupees(proforma.tdsAmount)),
         amountPaid: new Prisma.Decimal(0),
-        balanceDue: proforma.total,
+        balanceDue: total,
 
         status: 'DRAFT',
         issueDate,
@@ -612,8 +635,8 @@ export async function convertProformaToTaxInvoice(
             description: item.description,
             sacCode: item.sacCode,
             quantity: item.quantity,
-            unitPrice: item.unitPrice,
-            amount: item.amount,
+            unitPrice: inRupees(item.unitPrice),
+            amount: inRupees(item.amount),
             gstRate: item.gstRate,
           })),
         },

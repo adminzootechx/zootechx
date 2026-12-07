@@ -11,6 +11,7 @@ import { PageHeader } from '@/components/layout/app-shell';
 import { Card, CardContent } from '@/components/ui/card';
 import { Clickable } from '@/components/ui/clickable-row';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { PROJECT_TEAM_ROLES } from '@/lib/project-edit';
 import { Progress } from '@/components/ui/misc';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -62,7 +63,7 @@ export default async function ProjectsPage({
       : Promise.resolve([]),
     mayCreate
       ? prisma.user.findMany({
-          where: { role: { in: ['DEVELOPER', 'SUB_ADMIN', 'SUPER_ADMIN'] }, status: 'ACTIVE', deletedAt: null },
+          where: { role: { in: PROJECT_TEAM_ROLES }, status: 'ACTIVE', deletedAt: null },
           select: { id: true, name: true },
           orderBy: { name: 'asc' },
         })
@@ -83,7 +84,6 @@ export default async function ProjectsPage({
     <>
       <PageHeader
         title="Projects"
-        subtitle="Delivery status and milestones. Progress is derived from milestone completion."
         action={
           mayCreate ? (
             <NewProjectDialog
