@@ -535,7 +535,7 @@ export async function createSowFromTextAction(input: {
  */
 export async function updateSowAction(
   sowId: string,
-  input: { title: string; text: string; value: string; currency: 'INR' | 'USD' }
+  input: { title: string; text: string; value: string; currency: string }
 ): Promise<ActionResult<{ changed: boolean; linksCancelled: number }>> {
   try {
     const user = await requirePermission('sow', 'update');
@@ -597,7 +597,7 @@ export async function updateSowAction(
           ...content,
           title,
           value,
-          currency: input.currency,
+          currency: input.currency as 'INR' | 'USD',
           status: 'DRAFT',
           sentAt: null,
           viewedAt: null,

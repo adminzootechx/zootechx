@@ -25,6 +25,11 @@ export const quickInvoiceSchema = z.object({
   /// tax invoice is raised from it once the money arrives.
   kind: z.enum(['TAX_INVOICE', 'PROFORMA']).default('TAX_INVOICE'),
   description: z.string().max(500).optional(),
+  /// Several lines on one bill. When given, the amount is their total.
+  items: z.array(z.object({
+    description: z.string().max(500),
+    amount: amountString,
+  })).min(1).max(20).optional(),
   gstRate: z.coerce.number().min(0).max(100).optional(),
   discount: z.string().optional(),
   /// Left undefined so the client's own TDS setting applies; an explicit

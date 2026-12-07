@@ -14,7 +14,7 @@ import { formatMoney } from '@/lib/billing/money';
 import { formatDate } from '@/lib/utils';
 import { cleanInline } from '@/lib/sow/format';
 import { MilestoneControls } from './milestone-controls';
-import { AddMilestoneButton, EditProjectButton } from './edit-project';
+import { AddMilestoneButton, EditProjectButton, MilestoneActions } from './edit-project';
 import { PROJECT_TEAM_ROLES } from '@/lib/project-edit';
 
 export const metadata: Metadata = { title: 'Project' };
@@ -44,6 +44,7 @@ export default async function ProjectDetail({ params }: { params: Promise<{ id: 
   if (!project) notFound();
 
   const canUpdateMilestone = can(user, 'milestone', 'update');
+  const canCreateMilestone = can(user, 'milestone', 'create');
   const canEdit = can(user, 'project', 'create');
   // Current members are listed too, so saving never drops someone unnoticed.
   const staff = canEdit
@@ -166,7 +167,7 @@ export default async function ProjectDetail({ params }: { params: Promise<{ id: 
           <Card>
             <CardHeader className="flex-row items-center justify-between space-y-0 pb-3">
               <CardTitle className="text-base">Milestones</CardTitle>
-              {can(user, 'milestone', 'create') && <AddMilestoneButton projectId={project.id} />}
+              {canCreateMilestone && <AddMilestoneButton projectId={project.id} />}
             </CardHeader>
             <CardContent className="pt-0">
               {project.milestones.length === 0 ? (
@@ -187,6 +188,17 @@ export default async function ProjectDetail({ params }: { params: Promise<{ id: 
                         <MilestoneControls id={m.id} status={m.status} />
                       ) : (
                         <StatusBadge status={m.status} />
+                      )}
+                      {canCreateMilestone && (
+                        <div className="flex items-center">
+                          <MilestoneActions
+                            projectId={project.id}
+                            milestone={{
+                              id: m.id, title: m.title, clientVisible: m.clientVisible,
+                              dueDate: m.dueDate ? m.dueDate.toISOString().slice(0, 10) : '',
+                            }}
+                          />
+                        </div>
                       )}
                     </li>
                   ))}

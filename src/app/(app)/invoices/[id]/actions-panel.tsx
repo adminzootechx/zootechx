@@ -30,7 +30,7 @@ interface InvoiceSummary {
   kind: string;
   /// Set when a proforma has already been turned into a tax invoice.
   convertedToNumber?: string | null;
-  currency: 'INR' | 'USD';
+  currency: string;
   balanceDue: string;
   total: string;
   clientEmail: string | null;

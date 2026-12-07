@@ -17,7 +17,7 @@ export function MockCheckout({
   invoiceId: string;
   reference: string;
   amount: string;
-  currency: 'INR' | 'USD';
+  currency: string;
   invoiceNumber: string;
 }) {
   const router = useRouter();

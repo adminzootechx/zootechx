@@ -31,6 +31,9 @@ export async function generatePaymentLink(invoiceId: string, force = false) {
     throw new Error('Credit notes are not payable and cannot have a payment link.');
   }
 
+  if (invoice.currency !== 'INR' && invoice.currency !== 'USD') {
+    throw new Error(`Online payment is not set up for ${invoice.currency}.`);
+  }
   const provider = getPaymentProvider(invoice.currency);
   const base = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000';
   const expiresAt = new Date(Date.now() + PAYMENT_LINK_VALIDITY_DAYS * 86_400_000);

@@ -26,6 +26,8 @@ export interface QuickInvoiceInput {
   basis?: AmountBasis;
   kind?: InvoiceKind;
   description?: string;
+  /** Several lines; when given, `amount` is replaced by their total. */
+  items?: Array<{ description: string; amount: string | number }>;
   sacCode?: string;
   gstRate?: number;
   /**
@@ -79,6 +81,25 @@ export async function getCompanyProfile() {
 }
 
 /**
+ * Share the taxable value across the bill's lines in proportion to what was
+ * entered on each, so the lines always add up to it exactly (the last line
+ * takes the rounding). With no lines given, it is one line for the whole.
+ */
+export function splitAcrossLines(
+  subTotal: bigint,
+  lines: Array<{ description: string; entered: bigint }>
+): Array<{ description: string; amount: bigint }> {
+  if (lines.length <= 1) return [{ description: lines[0]?.description ?? '', amount: subTotal }];
+  const entered = lines.reduce((s, l) => s + l.entered, 0n);
+  let given = 0n;
+  return lines.map((l, i) => {
+    const amount = i === lines.length - 1 ? subTotal - given : (subTotal * l.entered) / entered;
+    given += amount;
+    return { description: l.description, amount };
+  });
+}
+
+/**
  * THE 2-FIELD ENGINE.
  *
  * Takes a client and an amount and produces a complete, tax-correct draft
@@ -90,6 +111,16 @@ export async function createQuickInvoice(
   actor: QuickInvoiceActor
 ) {
   const company = await getCompanyProfile();
+
+  // The bill's amount is the total of its lines, whatever was sent with them.
+  const lines = (input.items ?? []).map((l) => ({
+    description: l.description.trim(),
+    entered: toMinor(String(l.amount).replace(/[,\s]/g, '')),
+  }));
+  if (lines.some((l) => l.entered <= 0n)) throw new Error('Every line needs an amount above zero.');
+  if (lines.length) {
+    input = { ...input, amount: toDecimalString(lines.reduce((s, l) => s + l.entered, 0n)) };
+  }
 
   // ---- 1. Resolve the client ----
   let client = input.clientId
@@ -239,17 +270,15 @@ export async function createQuickInvoice(
         createdById: actor.id,
 
         items: {
-          create: [
-            {
-              description,
-              sacCode,
-              quantity: new Prisma.Decimal(1),
-              unitPrice: new Prisma.Decimal(toDecimalString(tax.subTotal)),
-              amount: new Prisma.Decimal(toDecimalString(tax.subTotal)),
-              gstRate: new Prisma.Decimal(tax.gstRate),
-              position: 0,
-            },
-          ],
+          create: splitAcrossLines(tax.subTotal, lines).map((line, position) => ({
+            description: line.description || description,
+            sacCode,
+            quantity: new Prisma.Decimal(1),
+            unitPrice: new Prisma.Decimal(toDecimalString(line.amount)),
+            amount: new Prisma.Decimal(toDecimalString(line.amount)),
+            gstRate: new Prisma.Decimal(tax.gstRate),
+            position,
+          })),
         },
       },
       include: { items: true, client: true },
@@ -390,7 +419,7 @@ export async function applyPayment(params: {
       0n
     );
     const totalMinor = toMinor(invoice.total.toString());
-    const balanceMinor = totalMinor - settledMinor;
+    const balanceMinor = totalMinor - settledMinor - (await creditedMinor(tx, invoiceId));
 
     let status: InvoiceStatus;
     if (balanceMinor <= 0n) status = 'PAID';
@@ -423,6 +452,15 @@ export async function applyPayment(params: {
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 }
 
+/** Total of the credit notes issued against an invoice, in minor units. */
+async function creditedMinor(tx: Prisma.TransactionClient, invoiceId: string): Promise<bigint> {
+  const notes = await tx.invoice.findMany({
+    where: { creditsInvoiceId: invoiceId, kind: 'CREDIT_NOTE', status: { not: 'CANCELLED' } },
+    select: { total: true },
+  });
+  return notes.reduce((sum, n) => sum + toMinor(n.total.toString()), 0n);
+}
+
 /**
  * Issue a credit note reversing all or part of an invoice.
  * This is the only legal way to correct an issued tax invoice.
@@ -437,6 +475,12 @@ export async function createCreditNote(params: {
     where: { id: params.invoiceId },
     include: { client: true },
   });
+  if (original.kind !== 'TAX_INVOICE') {
+    throw new Error('A credit note can only be issued against a tax invoice.');
+  }
+  if (original.status === 'DRAFT' || original.status === 'CANCELLED') {
+    throw new Error(`${original.number} has not been issued, so there is nothing to credit.`);
+  }
   const company = await getCompanyProfile();
 
   // Default to a full reversal of the taxable value.
@@ -455,6 +499,12 @@ export async function createCreditNote(params: {
       kind: 'CREDIT_NOTE',
       prefix: company.invoicePrefix,
     });
+
+    // Credits together may not exceed what the invoice was for.
+    const already = await creditedMinor(tx, original.id);
+    if (already + tax.total > toMinor(original.total.toString())) {
+      throw new Error(`That would credit more than ${original.number} was raised for.`);
+    }
 
     const note = await tx.invoice.create({
       data: {
@@ -522,6 +572,30 @@ export async function createCreditNote(params: {
       },
       tx
     );
+
+    // The credit reduces what the client still owes on the original. Only
+    // the balance and status move; the issued invoice's own figures stay.
+    const receipts = await tx.payment.findMany({
+      where: { invoiceId: original.id, status: 'SUCCESS' },
+      select: { amount: true, tdsDeducted: true },
+    });
+    const settled = receipts.reduce(
+      (sum, p) => sum + toMinor(p.amount.toString()) + toMinor(p.tdsDeducted.toString()),
+      0n
+    );
+    const balance = toMinor(original.total.toString()) - settled - (already + tax.total);
+    const status: InvoiceStatus = balance <= 0n
+      ? 'PAID'
+      : settled > 0n ? 'PARTIALLY_PAID'
+      : original.status === 'OVERDUE' || original.dueDate < new Date() ? 'OVERDUE' : original.status;
+    await tx.invoice.update({
+      where: { id: original.id },
+      data: {
+        balanceDue: new Prisma.Decimal(toDecimalString(balance > 0n ? balance : 0n)),
+        status,
+        paidAt: balance <= 0n ? original.paidAt ?? new Date() : original.paidAt,
+      },
+    });
 
     return note;
   });

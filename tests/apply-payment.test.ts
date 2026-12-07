@@ -7,6 +7,8 @@ let invoice: Record<string, unknown>;
 const tx = {
   invoice: {
     findUniqueOrThrow: async () => invoice,
+    // No credit notes in these cases.
+    findMany: async () => [],
     update: async ({ data }: { data: object }) => (invoice = { ...invoice, ...data }),
   },
   payment: {

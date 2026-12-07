@@ -373,3 +373,57 @@ export async function removeTeamMemberAction(
     return fail(err);
   }
 }
+
+/**
+ * Set a new password for someone. Only for people whose role you could assign,
+ * so a Sub admin cannot change a Super admin's password. The password is hashed
+ * like any other; it cannot be read back later. Their sessions end at once.
+ */
+export async function setTeamMemberPasswordAction(
+  userId: string,
+  rawPassword: unknown
+): Promise<ActionResult<{ id: string }>> {
+  try {
+    const password = String(rawPassword ?? '');
+    if (password.length < 8) {
+      return { ok: false, error: 'Use at least 8 characters.', fieldErrors: { password: ['At least 8 characters'] } };
+    }
+    if (password.length > 128) return { ok: false, error: 'That password is too long.' };
+
+    const actor = await requirePermission('user', 'update');
+    if (userId === actor.id) {
+      return { ok: false, error: 'Change your own password from your account page.' };
+    }
+
+    const target = await prisma.user.findFirst({
+      where: { id: userId, deletedAt: null },
+      select: { id: true, email: true, role: true },
+    });
+    if (!target) return { ok: false, error: 'That account no longer exists.' };
+    if (target.role === 'CLIENT' || !assignableRoles(actor.role).includes(target.role)) {
+      return { ok: false, error: `Your role cannot change a ${target.role} account's password.` };
+    }
+
+    await prisma.user.update({
+      where: { id: target.id },
+      data: { passwordHash: await hashPassword(password), sudoUntil: null },
+    });
+
+    const { ip, userAgent } = await requestContext();
+    await audit({
+      actorId: actor.id,
+      actorEmail: actor.email,
+      actorRole: actor.role,
+      action: 'user.password_set',
+      entity: 'user',
+      entityId: target.id,
+      summary: `Set a new password for ${target.email}`,
+      ip,
+      userAgent,
+    });
+
+    return { ok: true, data: { id: target.id } };
+  } catch (err) {
+    return fail(err);
+  }
+}

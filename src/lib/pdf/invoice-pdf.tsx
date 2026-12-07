@@ -83,7 +83,7 @@ export interface InvoicePdfData {
   number: string;
   issueDate: Date;
   dueDate: Date;
-  currency: 'INR' | 'USD';
+  currency: string;
   taxTreatment: TaxTreatment;
   placeOfSupply?: string | null;
   sacCode?: string | null;
@@ -153,7 +153,7 @@ const positive = (v: string) => Number(v) > 0.0001;
 
 export function InvoiceDocument({ data }: { data: InvoicePdfData }) {
   if (data.kind === 'PROFORMA') return <ProformaDocument data={data} />;
-  const sym = data.currency === 'INR' ? 'Rs.' : '$';
+  const sym = data.currency === 'INR' ? 'Rs.' : data.currency === 'USD' ? '$' : data.currency;
   const isIntra = data.taxTreatment === 'INTRA_STATE';
   const hasTax = positive(data.cgst) || positive(data.igst);
   const bank = data.company.bank;

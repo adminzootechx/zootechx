@@ -1,5 +1,6 @@
 'use client';
 
+import { INVALIDATE_SESSION_URL } from '@/lib/auth-routes';
 import { useState, useTransition } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -49,7 +50,9 @@ export function ChangePassword() {
 
       setForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
       setDone(true);
-      toast({ title: 'Password changed', variant: 'success' });
+      // Every session, this one included, was issued against the old password.
+      toast({ title: 'Password changed', description: 'Sign in again with your new password.', variant: 'success' });
+      setTimeout(() => { window.location.href = INVALIDATE_SESSION_URL; }, 1500);
     });
   };
 

@@ -1,4 +1,5 @@
 import NextAuth, { CredentialsSignin } from 'next-auth';
+import { passwordVersion } from './password-version';
 import Credentials from 'next-auth/providers/credentials';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
@@ -79,6 +80,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           role: user.role,
           clientId: user.clientId,
           image: user.avatarUrl,
+          pwv: passwordVersion(user.passwordHash),
         };
       },
     }),

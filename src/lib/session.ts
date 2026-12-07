@@ -4,6 +4,7 @@ import { forbidden, redirect } from 'next/navigation';
 import type { Role } from '@prisma/client';
 import { auth } from './auth';
 import { prisma } from './db';
+import { passwordVersion } from './password-version';
 import { type Action, type Actor, type Resource, can, hasRecordGrant } from './rbac';
 import { INVALIDATE_SESSION_URL } from './auth-routes';
 
@@ -49,7 +50,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     where: { id: session.user.id },
     select: {
       id: true, name: true, email: true, role: true, clientId: true,
-      status: true, deletedAt: true, sudoUntil: true,
+      status: true, deletedAt: true, sudoUntil: true, passwordHash: true,
       grants: {
         where: { OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
         select: { resource: true, action: true, resourceId: true },
@@ -58,6 +59,8 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   });
 
   if (!user || user.deletedAt || user.status === 'SUSPENDED') return null;
+  // Issued before the last password change (or before this check existed).
+  if (session.user.pwv !== passwordVersion(user.passwordHash)) return null;
 
   return {
     id: user.id,

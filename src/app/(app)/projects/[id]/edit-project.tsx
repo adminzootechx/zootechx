@@ -1,8 +1,8 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Pencil, Plus } from 'lucide-react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -14,7 +14,9 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import { useToast } from '@/components/ui/toast';
-import { addMilestoneAction, updateProjectAction } from '@/server/actions/crm';
+import {
+  addMilestoneAction, deleteMilestoneAction, editMilestoneAction, updateProjectAction,
+} from '@/server/actions/crm';
 
 /** Sentinel: Radix refuses an empty string as a SelectItem value. */
 const NONE = '__none';
@@ -181,62 +183,139 @@ export function EditProjectButton({
   );
 }
 
+export interface EditableMilestone {
+  id: string; title: string; dueDate: string; clientVisible: boolean;
+}
+
 export function AddMilestoneButton({ projectId }: { projectId: string }) {
-  const router = useRouter();
-  const { toast } = useToast();
-  const [pending, startTransition] = useTransition();
   const [open, setOpen] = useState(false);
-  const [name, setName] = useState('');
-  const [dueDate, setDueDate] = useState('');
-  const [clientVisible, setClientVisible] = useState(true);
-
-  const add = () => {
-    startTransition(async () => {
-      const res = await addMilestoneAction({ projectId, title: name, dueDate, clientVisible });
-      if (!res.ok) {
-        toast({ title: 'Could not add milestone', description: res.error, variant: 'error' });
-        return;
-      }
-      toast({ title: 'Milestone added', variant: 'success' });
-      setOpen(false);
-      setName('');
-      setDueDate('');
-      setClientVisible(true);
-      router.refresh();
-    });
-  };
-
   return (
     <>
       <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
         <Plus />
         Add milestone
       </Button>
+      <MilestoneDialog projectId={projectId} open={open} onOpenChange={setOpen} />
+    </>
+  );
+}
 
-      <Dialog open={open} onOpenChange={setOpen}>
+/** Rename and remove, for whoever can add milestones. */
+export function MilestoneActions({ projectId, milestone }: { projectId: string; milestone: EditableMilestone }) {
+  const router = useRouter();
+  const { toast } = useToast();
+  const [pending, startTransition] = useTransition();
+  const [editing, setEditing] = useState(false);
+  const [removing, setRemoving] = useState(false);
+
+  const remove = () => {
+    startTransition(async () => {
+      const res = await deleteMilestoneAction(milestone.id);
+      if (!res.ok) {
+        toast({ title: 'Could not remove milestone', description: res.error, variant: 'error' });
+        return;
+      }
+      setRemoving(false);
+      toast({ title: 'Milestone removed', variant: 'success' });
+      router.refresh();
+    });
+  };
+
+  return (
+    <>
+      <Button variant="ghost" size="icon" aria-label={`Edit ${milestone.title}`} onClick={() => setEditing(true)}>
+        <Pencil />
+      </Button>
+      <Button
+        variant="ghost" size="icon" aria-label={`Remove ${milestone.title}`}
+        className="text-destructive hover:text-destructive" onClick={() => setRemoving(true)}
+      >
+        <Trash2 />
+      </Button>
+
+      <MilestoneDialog projectId={projectId} milestone={milestone} open={editing} onOpenChange={setEditing} />
+
+      <Dialog open={removing} onOpenChange={setRemoving}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
-            <DialogTitle>Add milestone</DialogTitle>
-            <DialogDescription>Project progress is the share of milestones completed.</DialogDescription>
+            <DialogTitle>Remove {milestone.title}?</DialogTitle>
+            <DialogDescription>Project progress will be recalculated without it.</DialogDescription>
           </DialogHeader>
-          <div className="space-y-1.5">
-            <Label htmlFor="ms-name">Milestone</Label>
-            <Input id="ms-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Design approved" />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="ms-due">Due date (optional)</Label>
-            <Input id="ms-due" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
-          </div>
-          <div className="flex items-center justify-between rounded-lg border p-3">
-            <Label htmlFor="ms-visible">Show to client</Label>
-            <Switch id="ms-visible" checked={clientVisible} onCheckedChange={setClientVisible} />
-          </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button onClick={add} loading={pending} disabled={name.trim().length < 2}>Add</Button>
+            <Button variant="outline" onClick={() => setRemoving(false)}>Cancel</Button>
+            <Button variant="destructive" onClick={remove} loading={pending}>Remove</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+function MilestoneDialog({
+  projectId,
+  milestone,
+  open,
+  onOpenChange,
+}: {
+  projectId: string;
+  milestone?: EditableMilestone;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const router = useRouter();
+  const { toast } = useToast();
+  const [pending, startTransition] = useTransition();
+  const [name, setName] = useState('');
+  const [dueDate, setDueDate] = useState('');
+  const [clientVisible, setClientVisible] = useState(true);
+
+  useEffect(() => {
+    if (!open) return;
+    setName(milestone?.title ?? '');
+    setDueDate(milestone?.dueDate ?? '');
+    setClientVisible(milestone?.clientVisible ?? true);
+  }, [open, milestone]);
+
+  const save = () => {
+    startTransition(async () => {
+      const res = milestone
+        ? await editMilestoneAction(milestone.id, { title: name, dueDate, clientVisible })
+        : await addMilestoneAction({ projectId, title: name, dueDate, clientVisible });
+      if (!res.ok) {
+        toast({ title: 'Could not save milestone', description: res.error, variant: 'error' });
+        return;
+      }
+      toast({ title: milestone ? 'Milestone updated' : 'Milestone added', variant: 'success' });
+      onOpenChange(false);
+      router.refresh();
+    });
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-sm">
+        <DialogHeader>
+          <DialogTitle>{milestone ? 'Edit milestone' : 'Add milestone'}</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-1.5">
+          <Label htmlFor="ms-name">Milestone</Label>
+          <Input id="ms-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Design approved" />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="ms-due">Due date (optional)</Label>
+          <Input id="ms-due" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+        </div>
+        <div className="flex items-center justify-between rounded-lg border p-3">
+          <Label htmlFor="ms-visible">Show to client</Label>
+          <Switch id="ms-visible" checked={clientVisible} onCheckedChange={setClientVisible} />
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button onClick={save} loading={pending} disabled={name.trim().length < 2}>
+            {milestone ? 'Save' : 'Add'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

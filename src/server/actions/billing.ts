@@ -64,7 +64,7 @@ export interface InvoicePreview {
   /// The resolved TDS decision — client setting unless the caller overrode it.
   applyTds: boolean;
   clientLabel: string; placeOfSupply: string | null;
-  nextNumber: string; dueDate: string; currency: 'INR' | 'USD';
+  nextNumber: string; dueDate: string; currency: string;
 }
 
 export async function previewQuickInvoice(input: {
@@ -172,6 +172,7 @@ export async function createQuickInvoiceAction(
         currency: parsed.data.currency,
         basis: parsed.data.basis,
         description: parsed.data.description,
+        items: parsed.data.items,
         gstRate: parsed.data.gstRate,
         taxTreatment: parsed.data.taxTreatment,
         kind: parsed.data.kind,

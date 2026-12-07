@@ -104,8 +104,15 @@ export async function updateLeadAction(id: string, raw: unknown): Promise<Action
     }
 
     const user = await requirePermission('lead', 'update');
-    const before = await prisma.lead.findUniqueOrThrow({ where: { id } });
+    // Scoped: a salesperson can only change leads they own.
+    const before = await prisma.lead.findFirst({
+      where: { id: String(id), deletedAt: null, ...scopeFilter(user, 'lead') },
+    });
+    if (!before) return { ok: false, error: 'Lead not found.' };
     const d = parsed.data;
+    if (d.ownerId !== undefined && d.ownerId !== before.ownerId && !can(user, 'lead', 'assign')) {
+      return { ok: false, error: 'You cannot reassign this lead.' };
+    }
 
     const lead = await prisma.lead.update({
       where: { id },
@@ -195,7 +202,10 @@ export async function addLeadNoteAction(leadId: string, raw: unknown): Promise<A
 export async function convertLeadAction(id: string): Promise<ActionResult<{ clientId: string }>> {
   try {
     const user = await requirePermission('client', 'create');
-    const lead = await prisma.lead.findUniqueOrThrow({ where: { id } });
+    const lead = await prisma.lead.findFirst({
+      where: { id: String(id), deletedAt: null, ...scopeFilter(user, 'lead') },
+    });
+    if (!lead) return { ok: false, error: 'Lead not found.' };
 
     if (lead.convertedClientId) {
       return { ok: false, error: 'This lead has already been converted.' };
@@ -302,7 +312,11 @@ export async function createClientAction(raw: unknown): Promise<ActionResult<{ i
 
 export async function updateClientAction(id: string, raw: unknown): Promise<ActionResult> {
   try {
-    const parsed = clientSchema.partial().safeParse(raw);
+    // A currency the form cannot offer (set before INR/USD became the only
+    // choices) is left alone rather than rejected when it is not changed.
+    const input = { ...(raw as Record<string, unknown>) };
+    if (input.currency !== 'INR' && input.currency !== 'USD') delete input.currency;
+    const parsed = clientSchema.partial().safeParse(input);
     if (!parsed.success) {
       return { ok: false, error: 'Check the highlighted fields.', fieldErrors: parsed.error.flatten().fieldErrors };
     }
@@ -380,8 +394,13 @@ export async function completeFollowUpAction(
 ): Promise<ActionResult> {
   try {
     const user = await requirePermission('followup', 'update');
+    const mine = await prisma.followUp.findFirst({
+      where: { id: String(id), ...scopeFilter(user, 'followup') },
+      select: { id: true },
+    });
+    if (!mine) return { ok: false, error: 'Follow-up not found.' };
     const followUp = await prisma.followUp.update({
-      where: { id },
+      where: { id: mine.id },
       data: { status: 'DONE', completedAt: new Date(), outcome },
     });
 
@@ -677,15 +696,94 @@ export async function addMilestoneAction(raw: unknown): Promise<ActionResult> {
   }
 }
 
+/** Recalculate a project's progress from its milestones. */
+async function refreshProgress(projectId: string): Promise<number> {
+  const all = await prisma.milestone.findMany({ where: { projectId }, select: { status: true } });
+  const done = all.filter((m) => m.status === 'COMPLETED' || m.status === 'APPROVED').length;
+  const progressPct = all.length > 0 ? Math.round((done / all.length) * 100) : 0;
+  await prisma.project.update({ where: { id: projectId }, data: { progressPct } });
+  return progressPct;
+}
+
+/** Rename a milestone, or change its due date or visibility. */
+export async function editMilestoneAction(id: string, raw: unknown): Promise<ActionResult> {
+  try {
+    const parsed = milestoneSchema.omit({ projectId: true }).safeParse(raw);
+    if (!parsed.success) {
+      return { ok: false, error: parsed.error.issues[0].message, fieldErrors: parsed.error.flatten().fieldErrors };
+    }
+    const user = await requirePermission('milestone', 'create');
+    const d = parsed.data;
+
+    const before = await prisma.milestone.findFirst({
+      where: { id: String(id), project: scopeFilter(user, 'project') },
+      select: { id: true, title: true, projectId: true },
+    });
+    if (!before) return { ok: false, error: 'Milestone not found.' };
+
+    await prisma.milestone.update({
+      where: { id: before.id },
+      data: { title: d.title, dueDate: d.dueDate ? new Date(d.dueDate) : null, clientVisible: d.clientVisible },
+    });
+
+    await audit({
+      actorId: user.id, actorEmail: user.email, actorRole: user.role,
+      action: 'milestone.edit', entity: 'milestone', entityId: before.id,
+      summary: before.title === d.title
+        ? `Edited milestone "${d.title}"`
+        : `Renamed milestone "${before.title}" to "${d.title}"`,
+    });
+
+    revalidatePath(`/projects/${before.projectId}`);
+    revalidatePath('/portal');
+    return { ok: true };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** Remove a milestone; project progress is recalculated without it. */
+export async function deleteMilestoneAction(id: string): Promise<ActionResult> {
+  try {
+    const user = await requirePermission('milestone', 'create');
+    const milestone = await prisma.milestone.findFirst({
+      where: { id: String(id), project: scopeFilter(user, 'project') },
+      select: { id: true, title: true, projectId: true },
+    });
+    if (!milestone) return { ok: false, error: 'Milestone not found.' };
+
+    await prisma.milestone.delete({ where: { id: milestone.id } });
+    const progressPct = await refreshProgress(milestone.projectId);
+
+    await audit({
+      actorId: user.id, actorEmail: user.email, actorRole: user.role,
+      action: 'milestone.delete', entity: 'milestone', entityId: milestone.id,
+      summary: `Removed milestone "${milestone.title}" (project now ${progressPct}%)`,
+    });
+
+    revalidatePath(`/projects/${milestone.projectId}`);
+    revalidatePath('/portal');
+    return { ok: true };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
 export async function updateMilestoneAction(
   id: string,
   status: 'PENDING' | 'IN_PROGRESS' | 'BLOCKED' | 'COMPLETED' | 'APPROVED'
 ): Promise<ActionResult> {
   try {
     const user = await requirePermission('milestone', 'update');
+    // Only on a project the person can see: a developer must be on its team.
+    const allowed = await prisma.milestone.findFirst({
+      where: { id: String(id), project: scopeFilter(user, 'project') },
+      select: { id: true },
+    });
+    if (!allowed) return { ok: false, error: 'Milestone not found.' };
 
     const milestone = await prisma.milestone.update({
-      where: { id },
+      where: { id: allowed.id },
       data: {
         status,
         completedAt: status === 'COMPLETED' || status === 'APPROVED' ? new Date() : null,
@@ -739,6 +837,11 @@ export async function createProgressLogAction(raw: unknown): Promise<ActionResul
 
     const user = await requirePermission('progresslog', 'create');
     const d = parsed.data;
+    const project = await prisma.project.findFirst({
+      where: { id: d.projectId, ...scopeFilter(user, 'project') },
+      select: { id: true },
+    });
+    if (!project) return { ok: false, error: 'You are not on that project.' };
     const logDate = new Date(d.logDate);
     logDate.setHours(0, 0, 0, 0);
 

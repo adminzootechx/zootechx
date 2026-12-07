@@ -20,7 +20,7 @@ export function EditForm({
   sowId, initial, hasActiveLink,
 }: {
   sowId: string;
-  initial: { title: string; value: string; currency: 'INR' | 'USD'; text: string };
+  initial: { title: string; value: string; currency: string; text: string };
   hasActiveLink: boolean;
 }) {
   const router = useRouter();
@@ -84,7 +84,7 @@ export function EditForm({
           </div>
           <div className="space-y-1.5">
             <Label>Currency</Label>
-            <Select value={form.currency} onValueChange={(v) => set({ currency: v as 'INR' | 'USD' })}>
+            <Select value={form.currency} onValueChange={(v) => set({ currency: v })}>
               <SelectTrigger aria-label="Currency"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="INR">INR</SelectItem>

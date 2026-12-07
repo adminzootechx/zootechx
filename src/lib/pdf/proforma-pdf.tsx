@@ -18,7 +18,7 @@ const date = (value: Date) => value.toLocaleDateString('en-GB', { timeZone: 'Asi
 
 export function ProformaDocument({ data }: { data: InvoicePdfData }) {
   const bank = data.company.bank;
-  const amount = (value: string) => (data.currency === 'USD' ? '$' : '') + formatAmount(value, data.currency).replace(/\.00$/, '');
+  const amount = (value: string) => (data.currency === 'USD' ? '$' : data.currency === 'INR' ? '' : data.currency + ' ') + formatAmount(value, data.currency).replace(/\.00$/, '');
   const rows = data.items.map(item => ({
     description: item.description.replace(/₹/g, 'Rs. '), value: amount(item.amount),
     // No tax charged (export, exempt) means 0%, whatever rate is configured.
@@ -27,7 +27,7 @@ export function ProformaDocument({ data }: { data: InvoicePdfData }) {
   if (Number(data.discount)) rows.push({ description: 'Discount', value: '- ' + amount(data.discount), rate: '' });
   if (Number(data.cgst) || Number(data.sgst) || Number(data.igst)) {
     const gst = toMinor(data.cgst) + toMinor(data.sgst) + toMinor(data.igst);
-    rows.push({ description: 'GST @' + Number(data.gstRate) + '%', rate: '', value: (data.currency === 'USD' ? '$' : '') + formatAmount(gst, data.currency).replace(/\.00$/, '') });
+    rows.push({ description: 'GST @' + Number(data.gstRate) + '%', rate: '', value: (data.currency === 'USD' ? '$' : data.currency === 'INR' ? '' : data.currency + ' ') + formatAmount(gst, data.currency).replace(/\.00$/, '') });
   }
   if (Number(data.roundOff)) rows.push({ description: 'Round off', value: amount(data.roundOff), rate: '' });
   const payDetails = [

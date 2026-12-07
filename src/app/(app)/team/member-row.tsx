@@ -1,8 +1,8 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Pencil, Trash2 } from 'lucide-react';
+import { Copy, Eye, EyeOff, KeyRound, Pencil, RefreshCw, Trash2 } from 'lucide-react';
 import type { Role } from '@prisma/client';
 import { Button } from '@/components/ui/button';
 import {
@@ -19,7 +19,7 @@ import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback } from '@/components/ui/misc';
 import { useToast } from '@/components/ui/toast';
 import { cn, initials } from '@/lib/utils';
-import { updateTeamMemberAction, removeTeamMemberAction } from '@/server/actions/team';
+import { updateTeamMemberAction, removeTeamMemberAction, setTeamMemberPasswordAction } from '@/server/actions/team';
 import { ROLE_COPY, ROLE_LABEL } from './new-member';
 
 export interface Member {
@@ -51,6 +51,7 @@ export function MemberRow({
 }) {
   const [editing, setEditing] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [settingPw, setSettingPw] = useState(false);
 
   return (
     <>
@@ -101,6 +102,12 @@ export function MemberRow({
                   Edit
                 </Button>
               )}
+              {canEdit && (
+                <Button variant="ghost" size="sm" onClick={() => setSettingPw(true)}>
+                  <KeyRound />
+                  Password
+                </Button>
+              )}
               {canRemove && (
                 <Button
                   variant="ghost" size="sm"
@@ -121,6 +128,9 @@ export function MemberRow({
       )}
       {canRemove && (
         <RemoveDialog member={member} open={removing} onOpenChange={setRemoving} />
+      )}
+      {canEdit && (
+        <PasswordDialog member={member} open={settingPw} onOpenChange={setSettingPw} />
       )}
     </>
   );
@@ -210,7 +220,7 @@ function EditDialog({
         <DialogHeader>
           <DialogTitle>Edit {member.name}</DialogTitle>
           <DialogDescription>
-            Signs in as {member.email}. The email and password stay with them.
+            Signs in as {member.email}. Use Password to give them a new one.
           </DialogDescription>
         </DialogHeader>
 
@@ -312,6 +322,103 @@ function RemoveDialog({
           <Button variant="destructive" onClick={remove} loading={pending}>
             Remove {member.name.split(' ')[0]}
           </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function makePassword() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+  const bytes = crypto.getRandomValues(new Uint8Array(12));
+  return Array.from(bytes, (b) => chars[b % chars.length]).join('');
+}
+
+function PasswordDialog({
+  member, open, onOpenChange,
+}: {
+  member: Pick<Member, 'id' | 'name' | 'email'>;
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+}) {
+  const { toast } = useToast();
+  const [pending, startTransition] = useTransition();
+  const [password, setPassword] = useState('');
+  const [show, setShow] = useState(true);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // A fresh suggestion every time it opens.
+  useEffect(() => {
+    if (open) { setPassword(makePassword()); setShow(true); setSaved(false); setError(null); }
+  }, [open]);
+
+  const save = () => {
+    setError(null);
+    startTransition(async () => {
+      const res = await setTeamMemberPasswordAction(member.id, password);
+      if (!res.ok) { setError(res.error ?? 'Could not set the password.'); return; }
+      setSaved(true);
+      toast({ title: `New password set for ${member.name}`, variant: 'success' });
+    });
+  };
+
+  const copy = async () => {
+    await navigator.clipboard.writeText(password);
+    toast({ title: 'Password copied', variant: 'success' });
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-sm">
+        <DialogHeader>
+          <DialogTitle>{saved ? 'Password changed' : `New password for ${member.name}`}</DialogTitle>
+          <DialogDescription>
+            {saved
+              ? `Send this to ${member.name.split(' ')[0]} now. It is not stored anywhere it can be shown again.`
+              : `${member.email} will be signed out and must use this password from now on.`}
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-1.5">
+          <Label htmlFor={`pw-${member.id}`}>Password</Label>
+          <div className="flex gap-1.5">
+            <Input
+              id={`pw-${member.id}`}
+              type={show ? 'text' : 'password'}
+              value={password}
+              readOnly={saved}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="new-password"
+              data-1p-ignore
+              data-lpignore="true"
+              className="font-mono"
+            />
+            <Button type="button" variant="outline" size="icon" onClick={() => setShow((v) => !v)} aria-label={show ? 'Hide' : 'Show'}>
+              {show ? <EyeOff /> : <Eye />}
+            </Button>
+            {saved ? (
+              <Button type="button" variant="outline" size="icon" onClick={copy} aria-label="Copy">
+                <Copy />
+              </Button>
+            ) : (
+              <Button type="button" variant="outline" size="icon" onClick={() => setPassword(makePassword())} aria-label="Make a new one">
+                <RefreshCw />
+              </Button>
+            )}
+          </div>
+          {error && <p className="text-xs text-destructive">{error}</p>}
+        </div>
+
+        <DialogFooter>
+          {saved ? (
+            <Button onClick={() => onOpenChange(false)}>Done</Button>
+          ) : (
+            <>
+              <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+              <Button onClick={save} loading={pending} disabled={password.length < 8}>Set password</Button>
+            </>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

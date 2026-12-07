@@ -56,9 +56,24 @@ enum AmountBasis {
   INCLUSIVE // entered amount is gross; taxable value back-calculated
 }
 
+/// Values past INR and USD were added to the live database on 29 Oct 2026.
+/// Billing still offers INR and USD only; the rest are stored safely.
 enum Currency {
   INR
   USD
+  EUR
+  GBP
+  AED
+  AUD
+  CAD
+  SGD
+  NZD
+  CHF
+  SAR
+  QAR
+  HKD
+  MYR
+  ZAR
 }
 
 enum LeadStatus {

@@ -29,7 +29,8 @@ const DUNNING_DAYS = [1, 7, 14, 30];
 
 async function sendOverdueReminders(): Promise<number> {
   const invoices = await prisma.invoice.findMany({
-    where: { status: 'OVERDUE', kind: 'TAX_INVOICE', balanceDue: { gt: 0 } },
+    // Never chase an invoice the client was not actually sent.
+    where: { status: 'OVERDUE', kind: 'TAX_INVOICE', balanceDue: { gt: 0 }, sentAt: { not: null } },
     select: {
       id: true, number: true, clientName: true, clientEmail: true,
       balanceDue: true, currency: true, dueDate: true, paymentLinkUrl: true,

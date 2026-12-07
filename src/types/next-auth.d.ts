@@ -7,12 +7,14 @@ declare module 'next-auth' {
       id: string;
       role: Role;
       clientId: string | null;
+      pwv?: string;
     } & DefaultSession['user'];
   }
 
   interface User {
     role: Role;
     clientId?: string | null;
+    pwv?: string;
   }
 }
 
@@ -22,5 +24,6 @@ declare module 'next-auth/jwt' {
     role: Role;
     clientId: string | null;
     sudoUntil?: string | null;
+    pwv?: string;
   }
 }

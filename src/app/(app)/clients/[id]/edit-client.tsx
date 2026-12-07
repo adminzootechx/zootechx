@@ -21,7 +21,7 @@ interface ClientValues {
   name: string; legalName: string; email: string; phone: string; website: string;
   addressLine1: string; addressLine2: string; city: string; stateCode: string;
   postalCode: string; country: string; gstin: string; pan: string;
-  currency: 'INR' | 'USD'; paymentTermDays: string; applyTds: boolean; notes: string;
+  currency: string; paymentTermDays: string; applyTds: boolean; notes: string;
 }
 
 type TextKey = Exclude<keyof ClientValues, 'applyTds' | 'currency'>;
@@ -124,11 +124,15 @@ export function EditClientButton({ id, values }: { id: string; values: ClientVal
             {field('pan', 'PAN', { maxLength: 10, className: 'uppercase' })}
             <div className="space-y-1.5">
               <Label>Currency</Label>
-              <Select value={form.currency} onValueChange={(v) => set('currency', v as 'INR' | 'USD')}>
+              <Select value={form.currency} onValueChange={(v) => set('currency', v)}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="INR">INR</SelectItem>
                   <SelectItem value="USD">USD</SelectItem>
+                  {/* Keep a currency set elsewhere selectable, so saving does not change it. */}
+                  {form.currency !== 'INR' && form.currency !== 'USD' && (
+                    <SelectItem value={form.currency}>{form.currency}</SelectItem>
+                  )}
                 </SelectContent>
               </Select>
             </div>

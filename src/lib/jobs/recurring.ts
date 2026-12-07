@@ -56,8 +56,11 @@ export async function runRecurringInvoices(): Promise<{
   let sent = 0;
   const errors: string[] = [];
 
+  // No user id: 'system' is not a row in User, and writing it into a
+  // createdById or actorId column failed every automatic send. Those columns
+  // accept null, which the audit trail shows as automated.
   const systemActor = {
-    id: 'system',
+    id: undefined as unknown as string,
     email: 'system@xcc',
     role: 'SUPER_ADMIN' as const,
   };
@@ -76,7 +79,7 @@ export async function runRecurringInvoices(): Promise<{
         },
         // System-generated invoices carry no user id, so the audit trail shows
         // them as automated rather than attributed to whoever set the schedule.
-        { ...systemActor, id: undefined as unknown as string }
+        systemActor
       );
       generated += 1;
 

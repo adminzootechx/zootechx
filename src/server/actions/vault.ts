@@ -179,6 +179,9 @@ export async function logCredentialCopyAction(credentialId: string): Promise<Act
   }
 }
 
+const SUDO_MAX_FAILURES = 5;
+const SUDO_WINDOW_MS = 15 * 60_000;
+
 /** Sudo mode: re-enter the password to unlock CRITICAL reveals for 10 minutes. */
 export async function enterSudoModeAction(raw: unknown): Promise<ActionResult<{ until: string }>> {
   try {
@@ -188,6 +191,19 @@ export async function enterSudoModeAction(raw: unknown): Promise<ActionResult<{ 
     }
 
     const user = await requireAuth();
+
+    // Counted from the audit log rather than memory, so the limit holds across
+    // every server instance and restart.
+    const recentFailures = await prisma.auditLog.count({
+      where: {
+        actorId: user.id, action: 'auth.sudo_failed',
+        createdAt: { gt: new Date(Date.now() - SUDO_WINDOW_MS) },
+      },
+    });
+    if (recentFailures >= SUDO_MAX_FAILURES) {
+      return { ok: false, error: 'Too many wrong passwords. Try again in 15 minutes.' };
+    }
+
     const record = await prisma.user.findUniqueOrThrow({
       where: { id: user.id },
       select: { passwordHash: true },

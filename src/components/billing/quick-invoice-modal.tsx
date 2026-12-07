@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Check, ChevronsUpDown, Copy, ExternalLink, FileText, Loader2, Mail, MessageCircle, Plus, Receipt, Send, Sparkles } from 'lucide-react';
+import { Check, ChevronsUpDown, Copy, ExternalLink, FileText, Loader2, Mail, MessageCircle, Plus, Receipt, Send, Sparkles, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -42,7 +42,7 @@ interface Preview {
   tdsRate: number; tdsAmount: string; netReceivable: string;
   applyTds: boolean;
   clientLabel: string; placeOfSupply: string | null;
-  nextNumber: string; dueDate: string; currency: 'INR' | 'USD';
+  nextNumber: string; dueDate: string; currency: string;
 }
 
 const TREATMENT_COPY: Record<string, string> = {
@@ -102,6 +102,8 @@ export function QuickInvoiceModal({
   const [taxTreatment, setTaxTreatment] = useState<'AUTO' | 'EXEMPT'>('AUTO');
   const [kind, setKind] = useState<'TAX_INVOICE' | 'PROFORMA'>('TAX_INVOICE');
   const [description, setDescription] = useState('');
+  // Lines after the first. The first is the Description and Amount above them.
+  const [extraLines, setExtraLines] = useState<Array<{ description: string; amount: string }>>([]);
   // undefined = inherit the client's TDS setting; a boolean is an explicit
   // override for this invoice only.
   const [applyTds, setApplyTds] = useState<boolean | undefined>(undefined);
@@ -127,6 +129,7 @@ export function QuickInvoiceModal({
     setClientName('');
     setAmount('');
     setDescription('');
+    setExtraLines([]);
     setPreview(null);
     setCreated(null);
     setResult(null);
@@ -158,9 +161,16 @@ export function QuickInvoiceModal({
     return () => document.removeEventListener('mousedown', onClick);
   }, []);
 
+  const toNumber = (v: string) => Number(v.replace(/[,\s]/g, '')) || 0;
+  const multiLine = extraLines.length > 0;
+  const totalAmount = multiLine
+    ? String(Math.round([amount, ...extraLines.map((l) => l.amount)].reduce((s, v) => s + toNumber(v), 0) * 100) / 100)
+    : amount;
+  const linesComplete = !multiLine || [amount, ...extraLines.map((l) => l.amount)].every((v) => toNumber(v) > 0);
+
   // Live tax preview, debounced.
   useEffect(() => {
-    const numeric = Number(amount.replace(/[,\s]/g, ''));
+    const numeric = Number(totalAmount.replace(/[,\s]/g, ''));
     if (!numeric || numeric <= 0 || (!clientId && !clientName.trim())) {
       setPreview(null);
       return;
@@ -172,7 +182,7 @@ export function QuickInvoiceModal({
       const res = await previewQuickInvoice({
         clientId: clientId || undefined,
         clientName: clientName || undefined,
-        amount,
+        amount: totalAmount,
         basis,
         taxTreatment,
         applyTds,
@@ -187,7 +197,7 @@ export function QuickInvoiceModal({
       stale = true;
       clearTimeout(timer);
     };
-  }, [amount, clientId, clientName, basis, taxTreatment, applyTds, kind]);
+  }, [totalAmount, clientId, clientName, basis, taxTreatment, applyTds, kind]);
 
   const selectedClient = clients.find((c) => c.id === clientId);
   // What will actually happen: the explicit override if the user set one,
@@ -195,18 +205,21 @@ export function QuickInvoiceModal({
   const effectiveTds = applyTds ?? preview?.applyTds ?? false;
   const displayClient = selectedClient?.name || clientName;
   const currency = (kind === 'TAX_INVOICE' ? 'INR' : selectedClient?.currency ?? 'INR') as 'INR' | 'USD';
-  const canContinue = Boolean(preview && (clientId || clientName.trim()) && Number(amount.replace(/[,\s]/g, '')) > 0);
+  const canContinue = Boolean(preview && linesComplete && (clientId || clientName.trim()) && Number(totalAmount.replace(/[,\s]/g, '')) > 0);
 
   const create = async () => {
     const res = await createQuickInvoiceAction({
       clientId: clientId || undefined,
       clientName: clientId ? undefined : clientName,
-      amount,
+      amount: totalAmount,
       currency,
       basis,
       taxTreatment,
       kind,
       description: description || undefined,
+      items: multiLine
+        ? [{ description, amount }, ...extraLines]
+        : undefined,
       applyTds,
     });
 
@@ -340,7 +353,7 @@ export function QuickInvoiceModal({
               {/* FIELD 2 — Amount */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <Label htmlFor="qi-amount">Total amount</Label>
+                  <Label htmlFor="qi-amount">{multiLine ? 'Line 1 amount' : 'Total amount'}</Label>
                   {/*
                     Only meaningful when tax is being charged — with no GST
                     there is nothing for the amount to include or exclude.
@@ -387,6 +400,52 @@ export function QuickInvoiceModal({
                   Printed on the {kind === 'PROFORMA' ? 'proforma' : 'invoice'}. Left empty, it reads
                   “Professional services”.
                 </p>
+              </div>
+
+              {/* More lines on the same bill. */}
+              {extraLines.map((line, i) => (
+                <div key={i} className="grid grid-cols-[1fr_8rem_auto] items-end gap-2">
+                  <div className="space-y-1.5">
+                    <Label htmlFor={`qi-line-${i}`}>Line {i + 2}</Label>
+                    <Input
+                      id={`qi-line-${i}`}
+                      value={line.description}
+                      maxLength={500}
+                      placeholder="What is this line for?"
+                      onChange={(e) => setExtraLines((ls) => ls.map((l, j) => (j === i ? { ...l, description: e.target.value } : l)))}
+                    />
+                  </div>
+                  <Input
+                    aria-label={`Line ${i + 2} amount`}
+                    value={line.amount}
+                    inputMode="decimal"
+                    placeholder="Amount"
+                    className="tabular"
+                    onChange={(e) => setExtraLines((ls) => ls.map((l, j) => (j === i ? { ...l, amount: e.target.value } : l)))}
+                  />
+                  <Button
+                    type="button" variant="ghost" size="icon" aria-label={`Remove line ${i + 2}`}
+                    onClick={() => setExtraLines((ls) => ls.filter((_, j) => j !== i))}
+                  >
+                    <X />
+                  </Button>
+                </div>
+              ))}
+              <div className="flex items-center justify-between">
+                {extraLines.length < 19 && (
+                  <button
+                    type="button"
+                    onClick={() => setExtraLines((ls) => [...ls, { description: '', amount: '' }])}
+                    className="text-sm font-medium text-primary hover:underline"
+                  >
+                    + Add another line
+                  </button>
+                )}
+                {multiLine && (
+                  <span className="text-sm text-muted-foreground">
+                    Total <span className="font-medium tabular text-foreground">{formatMoney(totalAmount, currency)}</span>
+                  </span>
+                )}
               </div>
 
               {/* FIELD 3 — Document */}

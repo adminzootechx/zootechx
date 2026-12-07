@@ -64,7 +64,7 @@ export function LoginForm() {
           <div className="flex items-start gap-2 rounded-lg border bg-muted/50 p-3 text-sm">
             <Info className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
             <span className="text-muted-foreground">
-              Your session ended because the account is no longer active. Sign in again.
+              Your session has ended. Sign in again.
             </span>
           </div>
         )}

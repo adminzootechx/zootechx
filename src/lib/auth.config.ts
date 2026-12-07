@@ -27,6 +27,7 @@ export const authConfig = {
         token.clientId = (user as { clientId?: string | null }).clientId ?? null;
         token.name = user.name;
         token.email = user.email;
+        token.pwv = (user as { pwv?: string }).pwv;
       }
       // `update()` from the client refreshes sudo state without a re-login.
       if (trigger === 'update' && session?.sudoUntil) {
@@ -39,6 +40,7 @@ export const authConfig = {
         session.user.id = token.id as string;
         session.user.role = token.role as never;
         session.user.clientId = (token.clientId as string | null) ?? null;
+        session.user.pwv = token.pwv as string | undefined;
       }
       return session;
     },

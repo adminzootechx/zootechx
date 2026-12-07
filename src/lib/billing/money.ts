@@ -101,12 +101,13 @@ const LOCALE: Record<string, { locale: string; currency: string }> = {
 
 export function formatMoney(
   value: Minor | number | string,
-  currency: 'INR' | 'USD' = 'INR',
+  currency: string = 'INR',
   opts: { compact?: boolean } = {}
 ): string {
   const amount =
     typeof value === 'bigint' ? toNumber(value) : typeof value === 'string' ? Number(value) : value;
-  const cfg = LOCALE[currency] ?? LOCALE.INR;
+  // Any other currency formats with its own code rather than as rupees.
+  const cfg = LOCALE[currency] ?? { locale: 'en-US', currency };
   return new Intl.NumberFormat(cfg.locale, {
     style: 'currency',
     currency: cfg.currency,
@@ -117,7 +118,7 @@ export function formatMoney(
 }
 
 /** "1,18,000.00" style grouping without the symbol. */
-export function formatAmount(value: Minor | number | string, currency: 'INR' | 'USD' = 'INR'): string {
+export function formatAmount(value: Minor | number | string, currency: string = 'INR'): string {
   const amount =
     typeof value === 'bigint' ? toNumber(value) : typeof value === 'string' ? Number(value) : value;
   const cfg = LOCALE[currency] ?? LOCALE.INR;
@@ -142,14 +143,14 @@ function twoDigits(n: number): string {
  * Amount in words — a legal requirement on Indian tax invoices.
  * Uses the Indian numbering system (lakh/crore) for INR.
  */
-export function amountInWords(minor: Minor, currency: 'INR' | 'USD' = 'INR'): string {
+export function amountInWords(minor: Minor, currency: string = 'INR'): string {
   const negative = minor < 0n;
   const abs = negative ? -minor : minor;
   const whole = Number(abs / MINOR_PER_MAJOR);
   const frac = Number(abs % MINOR_PER_MAJOR);
 
   const words = currency === 'INR' ? indianWords(whole) : westernWords(whole);
-  const unit = currency === 'INR' ? 'Rupees' : 'Dollars';
+  const unit = currency === 'INR' ? 'Rupees' : currency === 'USD' ? 'Dollars' : currency;
   const subUnit = currency === 'INR' ? 'Paise' : 'Cents';
 
   let out = `${unit} ${words || 'Zero'}`;

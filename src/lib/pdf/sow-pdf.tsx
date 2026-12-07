@@ -80,7 +80,7 @@ export interface SowPdfData {
   title: string;
   clientName: string;
   clientLegalName?: string | null;
-  currency: 'INR' | 'USD';
+  currency: string;
   value: string;
   issueDate: Date;
   sections: ParsedSection[];
