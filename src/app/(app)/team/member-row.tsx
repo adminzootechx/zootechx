@@ -102,12 +102,7 @@ export function MemberRow({
                   Edit
                 </Button>
               )}
-              {canEdit && (
-                <Button variant="ghost" size="sm" onClick={() => setSettingPw(true)}>
-                  <KeyRound />
-                  Password
-                </Button>
-              )}
+
               {canRemove && (
                 <Button
                   variant="ghost" size="sm"
@@ -124,7 +119,10 @@ export function MemberRow({
       </TableRow>
 
       {canEdit && (
-        <EditDialog member={member} assignable={assignable} open={editing} onOpenChange={setEditing} />
+        <EditDialog
+          member={member} assignable={assignable} open={editing} onOpenChange={setEditing}
+          onSetPassword={() => { setEditing(false); setSettingPw(true); }}
+        />
       )}
       {canRemove && (
         <RemoveDialog member={member} open={removing} onOpenChange={setRemoving} />
@@ -155,9 +153,10 @@ export function RemoveMemberButton({ member }: { member: Pick<Member, 'id' | 'na
 }
 
 function EditDialog({
-  member, assignable, open, onOpenChange,
+  member, assignable, open, onOpenChange, onSetPassword,
 }: {
   member: Member;
+  onSetPassword: () => void;
   assignable: StaffRole[];
   open: boolean;
   onOpenChange: (v: boolean) => void;
@@ -220,7 +219,7 @@ function EditDialog({
         <DialogHeader>
           <DialogTitle>Edit {member.name}</DialogTitle>
           <DialogDescription>
-            Signs in as {member.email}. Use Password to give them a new one.
+            Signs in as {member.email}. 
           </DialogDescription>
         </DialogHeader>
 
@@ -269,6 +268,17 @@ function EditDialog({
               />
             </div>
           </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
+          <div className="min-w-0">
+            <p className="text-sm font-medium">Password</p>
+            <p className="text-xs text-muted-foreground">Give them a new password to sign in with.</p>
+          </div>
+          <Button type="button" variant="outline" size="sm" onClick={onSetPassword}>
+            <KeyRound />
+            Change password
+          </Button>
         </div>
 
         <DialogFooter>
