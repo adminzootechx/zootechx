@@ -39,7 +39,7 @@ export function UserMenu({ name, email, role }: { name: string; email: string; r
             Your account
           </Link>
         </DropdownMenuItem>
-        {role !== 'CLIENT' && (
+        {role === 'SUPER_ADMIN' && (
           <DropdownMenuItem asChild>
             <Link href="/settings">
               <Settings />

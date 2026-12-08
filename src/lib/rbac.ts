@@ -55,7 +55,6 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     'leave:read', 'leave:create', 'leave:approve',
     'user:read', 'user:create', 'user:update', 'user:delete',
     'notification:read', 'notification:update',
-    'settings:read',
   ],
 
   SALES: [
