@@ -7,7 +7,7 @@ import { prisma } from './db';
 import { passwordVersion } from './password-version';
 import { type Action, type Actor, type Resource, can, hasRecordGrant } from './rbac';
 import { INVALIDATE_SESSION_URL } from './auth-routes';
-import { moduleAccess } from './modules-server';
+import { moduleAccessFor } from './modules';
 
 /**
  * Server-side session helpers.
@@ -47,7 +47,9 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   const session = await auth();
   if (!session?.user?.id) return null;
 
-  const user = await prisma.user.findUnique({
+  // The user and the admin panel's switches load together: the switches table
+  // is a few rows, so reading all of it beats waiting for the role first.
+  const [user, switches] = await Promise.all([prisma.user.findUnique({
     where: { id: session.user.id },
     select: {
       id: true, name: true, email: true, role: true, clientId: true,
@@ -57,7 +59,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
         select: { resource: true, action: true, resourceId: true },
       },
     },
-  });
+  }), prisma.roleModuleAccess.findMany({ select: { role: true, module: true, enabled: true } })]);
 
   if (!user || user.deletedAt || user.status === 'SUSPENDED') return null;
   // Retired roles: Sub Admin, and Client with the portal gone.
@@ -68,7 +70,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   // Modules a Super Admin has switched off, or on as extras, for this role.
   const { disabled, extra } = user.role === 'SUPER_ADMIN'
     ? { disabled: [], extra: [] }
-    : await moduleAccess(user.role);
+    : moduleAccessFor(user.role, switches.filter((r) => r.role === user.role));
 
   return {
     id: user.id,
