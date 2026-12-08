@@ -103,27 +103,10 @@ export default async function TimesheetPage({
         const hoursOn = (d: string) =>
           entries.filter((e) => fromDbDay(e.date) === d).reduce((sum, e) => sum + Number(e.hours), 0);
         const perDay = days.map((d) => ({ day: d, hours: hoursOn(d) }));
-        const peak = Math.max(8, ...perDay.map((d) => d.hours));
-        const daysWorked = perDay.filter((d) => d.hours > 0).length;
         const worked = perDay.filter((d) => d.hours > 0).map((d) => d.day);
-        const stats = [
-          { label: seesAll && !person ? 'Team hours this week' : 'Hours this week', value: `${total.toFixed(1)}h` },
-          { label: 'Days worked', value: `${daysWorked} of 7` },
-          { label: 'Average per day worked', value: `${daysWorked ? (total / daysWorked).toFixed(1) : '0.0'}h` },
-          { label: 'Entries', value: String(entries.length) },
-        ];
         const topPerson = perPerson[0]?.[1] ?? 0;
         return (
           <div className="space-y-6">
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              {stats.map((s) => (
-                <div key={s.label} className="rounded-xl border bg-card p-4">
-                  <p className="text-xs text-muted-foreground">{s.label}</p>
-                  <p className="mt-1 text-2xl font-semibold tabular">{s.value}</p>
-                </div>
-              ))}
-            </div>
-
             <div className="grid grid-cols-7 gap-2">
               {perDay.map(({ day, hours }) => {
                 const isToday = day === today;
@@ -137,9 +120,6 @@ export default async function TimesheetPage({
                       {toDbDay(day).toLocaleDateString('en-IN', { weekday: 'short', timeZone: 'UTC' })}
                     </span>
                     <span className="text-lg font-semibold">{Number(day.slice(8))}</span>
-                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
-                      <div className="h-full rounded-full bg-primary" style={{ width: `${(hours / peak) * 100}%` }} />
-                    </div>
                     <span className="mt-1.5 text-xs tabular text-muted-foreground">{hours ? `${hours.toFixed(1)}h` : '—'}</span>
                   </a>
                 );
