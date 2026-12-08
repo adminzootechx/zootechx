@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Plus, Trash2 } from 'lucide-react';
+import { Download, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -149,5 +149,32 @@ export function TimesheetPersonFilter({
         {people.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
       </SelectContent>
     </Select>
+  );
+}
+
+interface CsvRow { date: string; person: string; start: string; end: string; hours: string; project: string; work: string }
+
+/** Downloads the week shown, exactly as the viewer sees it, for Excel. */
+export function ExportCsv({ rows, filename }: { rows: CsvRow[]; filename: string }) {
+  const download = () => {
+    // Quote every cell; a leading = + - @ would be read by Excel as a formula.
+    const cell = (v: string) => `"${(/^[=+\-@]/.test(v) ? `'${v}` : v).replace(/"/g, '""')}"`;
+    const lines = [
+      ['Date', 'Person', 'Start', 'End', 'Hours', 'Project', 'Work done'],
+      ...rows.map((r) => [r.date, r.person, r.start, r.end, r.hours, r.project, r.work]),
+    ].map((line) => line.map(cell).join(','));
+    const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+  return (
+    <Button variant="outline" size="sm" onClick={download} disabled={rows.length === 0}>
+      <Download />
+      Export to Excel
+    </Button>
   );
 }

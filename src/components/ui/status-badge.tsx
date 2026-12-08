@@ -17,7 +17,7 @@ const VARIANTS: Record<string, BadgeProps['variant']> = {
   LOST: 'destructive', DORMANT: 'muted',
   // SOW
   VIEWED: 'secondary', SIGNED: 'success', ACCEPTED: 'success',
-  REJECTED: 'destructive', EXPIRED: 'muted', REVOKED: 'destructive',
+  REJECTED: 'destructive', TO_REVIEW: 'warning', EXPIRED: 'muted', REVOKED: 'destructive',
   // Project / Milestone
   PLANNING: 'secondary', IN_PROGRESS: 'default', ON_HOLD: 'warning',
   QA: 'warning', DELIVERED: 'success', CLOSED: 'muted',

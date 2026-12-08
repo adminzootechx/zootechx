@@ -101,12 +101,12 @@ export function TodoDialog({
           onSubmit={(e) => { e.preventDefault(); if (!readOnly && form.title.trim() && !missingDay) save(); }}
         >
           <div className="space-y-1.5">
-            <Label htmlFor="todo-title">What needs doing</Label>
+            <Label htmlFor="todo-title">Task</Label>
             <Input
               id="todo-title"
               value={form.title}
               onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
-              placeholder="Call Rohit about the revised quote"
+              placeholder="e.g. Call Rohit about the revised quote"
               disabled={readOnly}
               autoFocus
             />

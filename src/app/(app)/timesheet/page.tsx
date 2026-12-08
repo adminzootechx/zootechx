@@ -10,7 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { dayLabel, fromDbDay, toDbDay } from '@/lib/attendance';
 import { shiftDay, todayInIndia } from '@/lib/todo';
 import { staffOnly } from '@/lib/attendance-server';
-import { AddEntry, DeleteEntry, TimesheetPersonFilter } from './controls';
+import { AddEntry, DeleteEntry, ExportCsv, TimesheetPersonFilter } from './controls';
 
 export const metadata: Metadata = { title: 'Timesheet' };
 
@@ -110,40 +110,81 @@ export default async function TimesheetPage({
         </Card>
       )}
 
-      <div className="space-y-3">
-        {days.map((day) => {
-          const rows = entries.filter((e) => fromDbDay(e.date) === day);
-          const dayTotal = rows.reduce((s, e) => s + Number(e.hours), 0);
-          return (
-            <Card key={day}>
-              <CardHeader className="flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm">{dayLabel(day, true)}</CardTitle>
-                <span className="text-xs text-muted-foreground tabular">{dayTotal ? `${dayTotal.toFixed(2)}h` : '—'}</span>
-              </CardHeader>
-              {rows.length > 0 && (
-                <CardContent className="pt-0">
-                  <ul className="divide-y">
-                    {rows.map((e) => (
-                      <li key={e.id} className="flex items-start gap-3 py-2 text-sm">
-                        <span className="w-28 shrink-0 font-mono text-xs text-muted-foreground">
-                          {hourLabel(e.startHour)} · {Number(e.hours).toFixed(2)}h
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <p className="break-words">{e.description}</p>
-                          <p className="text-xs text-muted-foreground">
-                            {[seesAll ? e.user.name : null, e.project?.name].filter(Boolean).join(' · ')}
-                          </p>
-                        </div>
-                        {(seesAll || e.userId === user.id) && <DeleteEntry id={e.id} />}
-                      </li>
-                    ))}
-                  </ul>
-                </CardContent>
-              )}
-            </Card>
-          );
-        })}
-      </div>
+      {(() => {
+        const worked = days.filter((d) => entries.some((e) => fromDbDay(e.date) === d));
+        const csvRows = entries.map((e) => ({
+          date: fromDbDay(e.date),
+          person: e.user.name,
+          start: hourLabel(e.startHour),
+          end: hourLabel(Math.min(24, e.startHour + Math.ceil(Number(e.hours)))),
+          hours: Number(e.hours).toFixed(2),
+          project: e.project?.name ?? '',
+          work: e.description,
+        }));
+        return (
+          <Card>
+            <CardHeader className="flex-row items-center justify-between space-y-0 pb-3">
+              <CardTitle className="text-base">Entries</CardTitle>
+              <ExportCsv rows={csvRows} filename={`timesheet-${start}.csv`} />
+            </CardHeader>
+            <CardContent className="overflow-x-auto p-0">
+              <table className="w-full min-w-[720px] border-collapse text-sm">
+                <thead>
+                  <tr className="border-y bg-muted/50 text-left text-xs text-muted-foreground">
+                    <th className="w-36 px-4 py-2 font-medium">Date</th>
+                    {seesAll && <th className="w-36 px-4 py-2 font-medium">Person</th>}
+                    <th className="w-24 px-4 py-2 font-medium">Time</th>
+                    <th className="w-20 px-4 py-2 text-right font-medium">Hours</th>
+                    <th className="w-40 px-4 py-2 font-medium">Project</th>
+                    <th className="px-4 py-2 font-medium">Work done</th>
+                    <th className="w-12 px-2 py-2"><span className="sr-only">Delete</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {worked.length === 0 && (
+                    <tr><td colSpan={seesAll ? 7 : 6} className="px-4 py-10 text-center text-muted-foreground">No hours logged this week.</td></tr>
+                  )}
+                  {worked.map((day) => {
+                    const rows = entries.filter((e) => fromDbDay(e.date) === day);
+                    const dayTotal = rows.reduce((sum, e) => sum + Number(e.hours), 0);
+                    return [
+                      ...rows.map((e, i) => (
+                        <tr key={e.id} className="border-b align-top">
+                          <td className="px-4 py-2 font-medium">{i === 0 ? dayLabel(day, true) : ''}</td>
+                          {seesAll && <td className="px-4 py-2">{e.user.name}</td>}
+                          <td className="px-4 py-2 font-mono text-xs tabular">
+                            {hourLabel(e.startHour)}–{hourLabel(Math.min(24, e.startHour + Math.ceil(Number(e.hours))))}
+                          </td>
+                          <td className="px-4 py-2 text-right tabular">{Number(e.hours).toFixed(2)}</td>
+                          <td className="px-4 py-2 text-muted-foreground">{e.project?.name ?? '—'}</td>
+                          <td className="px-4 py-2 break-words">{e.description}</td>
+                          <td className="px-2 py-1 text-right">
+                            {(seesAll || e.userId === user.id) && <DeleteEntry id={e.id} />}
+                          </td>
+                        </tr>
+                      )),
+                      <tr key={`${day}-total`} className="border-b bg-muted/30 text-xs">
+                        <td colSpan={seesAll ? 3 : 2} className="px-4 py-1.5 text-right text-muted-foreground">Day total</td>
+                        <td className="px-4 py-1.5 text-right font-semibold tabular">{dayTotal.toFixed(2)}</td>
+                        <td colSpan={3} />
+                      </tr>,
+                    ];
+                  })}
+                </tbody>
+                {worked.length > 0 && (
+                  <tfoot>
+                    <tr className="bg-muted/50 font-semibold">
+                      <td colSpan={seesAll ? 3 : 2} className="px-4 py-2 text-right">Week total</td>
+                      <td className="px-4 py-2 text-right tabular">{total.toFixed(2)}</td>
+                      <td colSpan={3} />
+                    </tr>
+                  </tfoot>
+                )}
+              </table>
+            </CardContent>
+          </Card>
+        );
+      })()}
     </>
   );
 }

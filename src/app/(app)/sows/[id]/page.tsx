@@ -8,6 +8,7 @@ import { scopeFilter, can } from '@/lib/rbac';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { sowStatusKey } from '@/lib/sow/status';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/misc';
 import { formatMoney } from '@/lib/billing/money';
@@ -75,7 +76,7 @@ export default async function SowDetail({ params }: { params: Promise<{ id: stri
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-semibold tracking-tight">{cleanInline(sow.title)}</h1>
-            <StatusBadge status={sow.status} />
+            <StatusBadge status={sowStatusKey(sow.status, sow.reviewStatus)} />
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
             {sow.number} ·{' '}

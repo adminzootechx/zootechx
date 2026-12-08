@@ -4,6 +4,7 @@ import { prisma } from '@/lib/db';
 import { can, scopeFilter, type Actor } from '@/lib/rbac';
 import { cn } from '@/lib/utils';
 import type { Prisma } from '@prisma/client';
+import { OPEN_LEAD_STATUSES } from '@/lib/lead-stages';
 
 /**
  * Leads and Clients are one section: the same companies, before and after they
@@ -24,7 +25,12 @@ export async function ContactsBar({
   const [leadCount, clientCount] = both
     ? await Promise.all([
         prisma.lead.count({
-          where: { deletedAt: null, ...(scopeFilter(user, 'lead') as Prisma.LeadWhereInput) },
+          // Open leads only, as the board shows: a converted lead is a client now.
+          where: {
+            deletedAt: null,
+            status: { in: [...OPEN_LEAD_STATUSES] },
+            ...(scopeFilter(user, 'lead') as Prisma.LeadWhereInput),
+          },
         }),
         prisma.client.count({ where: { deletedAt: null } }),
       ])

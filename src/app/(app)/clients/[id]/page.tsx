@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { sowStatusKey } from '@/lib/sow/status';
 import { invoiceStatusKey } from '@/lib/billing/status';
 import { Progress } from '@/components/ui/misc';
 import { formatMoney, toMinor, toNumber } from '@/lib/billing/money';
@@ -186,7 +187,7 @@ export default async function ClientDetail({ params }: { params: Promise<{ id: s
                           <p className="truncate text-sm font-medium">{s.title}</p>
                           <p className="text-xs text-muted-foreground">{s.number}</p>
                         </div>
-                        <StatusBadge status={s.status} />
+                        <StatusBadge status={sowStatusKey(s.status, s.reviewStatus)} />
                         <span className="text-sm tabular">
                           {formatMoney(s.value.toString(), s.currency)}
                         </span>
