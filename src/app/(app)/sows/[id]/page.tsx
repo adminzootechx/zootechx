@@ -9,6 +9,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { sowStatusKey } from '@/lib/sow/status';
+import { DeleteRecordButton } from '@/components/delete-record-button';
+import { sowDeleteBlock } from '@/lib/delete-rules';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/misc';
 import { formatMoney } from '@/lib/billing/money';
@@ -119,6 +121,9 @@ export default async function SowDetail({ params }: { params: Promise<{ id: stri
                 Edit
               </Link>
             </Button>
+          )}
+          {user.role === 'SUPER_ADMIN' && !sowDeleteBlock({ status: sow.status, hasSignature: Boolean(sow.signature) }) && (
+            <DeleteRecordButton kind="sow" id={sow.id} label={sow.number} backTo="/sows" />
           )}
           <SowActions
             sowId={sow.id}

@@ -502,7 +502,7 @@ export async function signSowAction(raw: unknown): Promise<ActionResult<{ number
               // from the name, so deriving it here is what keeps a tax invoice
               // for a converted lead from going out without one.
               stateName: stateNameFromCode(lead.stateCode),
-              currency: lead.currency,
+              currency: lead.currency === 'USD' ? 'USD' : 'INR',
               accountManagerId: lead.ownerId,
               notes: lead.requirement,
             },

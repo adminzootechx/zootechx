@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/select';
 import { useToast } from '@/components/ui/toast';
 import { createLeadAction } from '@/server/actions/crm';
+import { CurrencyPicker } from '@/components/ui/currency-picker';
 
 const SOURCES = [
   'WEBSITE', 'REFERRAL', 'META_ADS', 'GOOGLE_ADS', 'LINKEDIN',
@@ -41,7 +42,7 @@ export function NewLeadDialog({
 
   const [form, setForm] = useState({
     name: '', company: '', email: '', phone: '',
-    source: 'WEBSITE', status: 'NEW', estimatedValue: '',
+    source: 'WEBSITE', status: 'NEW', estimatedValue: '', currency: 'INR',
     requirement: '', city: '', ownerId: '',
   });
 
@@ -60,7 +61,7 @@ export function NewLeadDialog({
       const res = await createLeadAction({
         ...form,
         ownerId: form.ownerId || undefined,
-        currency: 'INR',
+        currency: form.currency,
       });
 
       if (!res.ok) {
@@ -82,7 +83,7 @@ export function NewLeadDialog({
       setOpen(false);
       setForm({
         name: '', company: '', email: '', phone: '', source: 'WEBSITE',
-        status: 'NEW', estimatedValue: '', requirement: '', city: '', ownerId: '',
+        status: 'NEW', estimatedValue: '', currency: 'INR', requirement: '', city: '', ownerId: '',
       });
       router.refresh();
     });
@@ -161,12 +162,17 @@ export function NewLeadDialog({
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="l-value">Estimated value (₹)</Label>
-                <Input
-                  id="l-value" value={form.estimatedValue} inputMode="decimal"
-                  onChange={(e) => set('estimatedValue')(e.target.value)}
-                  className="tabular"
-                />
+                <Label htmlFor="l-value">Estimated value</Label>
+                <div className="flex gap-2">
+                  <div className="w-28 shrink-0">
+                    <CurrencyPicker value={form.currency} onChange={(v) => set('currency')(v)} />
+                  </div>
+                  <Input
+                    id="l-value" value={form.estimatedValue} inputMode="decimal"
+                    onChange={(e) => set('estimatedValue')(e.target.value)}
+                    className="tabular"
+                  />
+                </div>
               </div>
             </div>
 

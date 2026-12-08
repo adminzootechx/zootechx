@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import type { Prisma } from '@prisma/client';
+import type { Currency, Prisma } from '@prisma/client';
 import { clientChanges } from '@/lib/client-edit';
 import { prisma } from '@/lib/db';
 import { audit } from '@/lib/audit';
@@ -65,7 +65,7 @@ export async function createLeadAction(raw: unknown): Promise<ActionResult<{ id:
         dedupeEmail, dedupePhone,
         source: d.source, sourceDetail: d.sourceDetail, status: d.status,
         estimatedValue: d.estimatedValue ? d.estimatedValue.replace(/[,\s]/g, '') : null,
-        currency: d.currency, requirement: d.requirement,
+        currency: d.currency as Currency, requirement: d.requirement,
         city: d.city, stateCode: d.stateCode,
         ownerId: d.ownerId || user.id,
         createdById: user.id,
@@ -224,7 +224,8 @@ export async function convertLeadAction(id: string): Promise<ActionResult<{ clie
           // A lead carries only the code; invoices read place of supply from
           // the name. Without this a converted lead is billed with none.
           stateName: stateNameFromCode(lead.stateCode),
-          currency: lead.currency,
+          // A client is billed in INR or USD only.
+          currency: lead.currency === 'USD' ? 'USD' : 'INR',
           accountManagerId: lead.ownerId,
           notes: lead.requirement,
         },

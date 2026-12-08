@@ -101,6 +101,8 @@ export function QuickInvoiceModal({
   // nothing on this invoice alone and issues a Bill of Supply.
   const [taxTreatment, setTaxTreatment] = useState<'AUTO' | 'EXEMPT'>('AUTO');
   const [kind, setKind] = useState<'TAX_INVOICE' | 'PROFORMA'>('TAX_INVOICE');
+  // A proforma may be in INR or USD; unset means the client's own currency.
+  const [proformaCurrency, setProformaCurrency] = useState<'INR' | 'USD' | null>(null);
   const [description, setDescription] = useState('');
   // Lines after the first. The first is the Description and Amount above them.
   const [extraLines, setExtraLines] = useState<Array<{ description: string; amount: string }>>([]);
@@ -187,6 +189,7 @@ export function QuickInvoiceModal({
         taxTreatment,
         applyTds,
         kind,
+        currency: kind === 'PROFORMA' ? proformaCurrency ?? undefined : undefined,
       });
       if (stale) return;
       if (res.ok && res.data) setPreview(res.data as Preview);
@@ -197,14 +200,14 @@ export function QuickInvoiceModal({
       stale = true;
       clearTimeout(timer);
     };
-  }, [totalAmount, clientId, clientName, basis, taxTreatment, applyTds, kind]);
+  }, [totalAmount, clientId, clientName, basis, taxTreatment, applyTds, kind, proformaCurrency]);
 
   const selectedClient = clients.find((c) => c.id === clientId);
   // What will actually happen: the explicit override if the user set one,
   // otherwise whatever the server resolved from the client's configuration.
   const effectiveTds = applyTds ?? preview?.applyTds ?? false;
   const displayClient = selectedClient?.name || clientName;
-  const currency = (kind === 'TAX_INVOICE' ? 'INR' : selectedClient?.currency ?? 'INR') as 'INR' | 'USD';
+  const currency = (kind === 'TAX_INVOICE' ? 'INR' : proformaCurrency ?? selectedClient?.currency ?? 'INR') as 'INR' | 'USD';
   const canContinue = Boolean(preview && linesComplete && (clientId || clientName.trim()) && Number(totalAmount.replace(/[,\s]/g, '')) > 0);
 
   const create = async () => {
@@ -386,6 +389,19 @@ export function QuickInvoiceModal({
                     </button>
                   )}
                 </div>
+                {kind === 'PROFORMA' && (
+                  <div className="mb-2 inline-flex rounded-md border p-0.5 text-xs" role="radiogroup" aria-label="Currency">
+                    {(['INR', 'USD'] as const).map((c) => (
+                      <button
+                        key={c} type="button" role="radio" aria-checked={currency === c}
+                        onClick={() => setProformaCurrency(c)}
+                        className={cn('rounded px-2.5 py-1 font-medium', currency === c ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground')}
+                      >
+                        {c === 'INR' ? '₹ INR' : '$ USD'}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <div className="relative">
                   <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
                     {currency === 'INR' ? '₹' : '$'}

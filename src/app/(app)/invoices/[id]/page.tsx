@@ -19,6 +19,8 @@ import { treatmentLabel, stateNameFromCode, type TaxTreatment } from '@/lib/bill
 import type { CompanySnapshot } from '@/lib/billing/invoice-service';
 import { formatDate, formatDateTime } from '@/lib/utils';
 import { InvoiceActions } from './actions-panel';
+import { DeleteRecordButton } from '@/components/delete-record-button';
+import { invoiceDeleteBlock } from '@/lib/delete-rules';
 import { DescriptionEditor } from './description-editor';
 import { canEditDescription } from '@/lib/billing/edit';
 
@@ -107,6 +109,13 @@ export default async function InvoiceDetailPage({
               PDF
             </a>
           </Button>
+          {user.role === 'SUPER_ADMIN' && !invoiceDeleteBlock({
+            kind: invoice.kind, status: invoice.status, isLocked: invoice.isLocked,
+            payments: invoice.payments.length, creditNotes: invoice.creditNotes.length,
+            convertedTo: invoice.convertedTo.length,
+          }) && (
+            <DeleteRecordButton kind="invoice" id={invoice.id} label={invoice.number} backTo="/invoices" />
+          )}
           <InvoiceActions
             invoice={{
               id: invoice.id,

@@ -88,7 +88,8 @@ export const leadBaseSchema = z.object({
   // Won is set by converting a lead, never chosen; the other old stages were retired.
   status: z.enum(['NEW', 'CONTACTED', 'NEGOTIATION']).default('NEW'),
   estimatedValue: z.string().optional(),
-  currency: z.enum(['INR', 'USD']).default('INR'),
+  // A lead's estimate may be in any currency; billing a client stays in INR or USD.
+  currency: z.string().default('INR').refine(isCurrency, 'Choose a currency from the list'),
   requirement: z.string().max(2000).optional(),
   city: z.string().max(80).optional(),
   stateCode: z.string().max(2).optional(),

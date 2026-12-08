@@ -16,6 +16,8 @@ import { cleanInline } from '@/lib/sow/format';
 import { MilestoneControls } from './milestone-controls';
 import { AddMilestoneButton, EditProjectButton, MilestoneActions } from './edit-project';
 import { PROJECT_TEAM_ROLES } from '@/lib/project-edit';
+import { DeleteRecordButton } from '@/components/delete-record-button';
+import { projectDeleteBlock } from '@/lib/delete-rules';
 
 export const metadata: Metadata = { title: 'Project' };
 
@@ -27,6 +29,7 @@ export default async function ProjectDetail({ params }: { params: Promise<{ id: 
     where: { id, ...scopeFilter(user, 'project') },
     include: {
       client: { select: { id: true, name: true } },
+      _count: { select: { invoices: true } },
       sow: { select: { id: true, number: true, title: true } },
       leadDev: { select: { name: true } },
       members: { include: { user: { select: { id: true, name: true } } } },
@@ -104,6 +107,12 @@ export default async function ProjectDetail({ params }: { params: Promise<{ id: 
                 budgetHours: project.budgetHours ? String(Number(project.budgetHours)) : '',
                 memberIds: project.members.map((m) => m.userId),
               }}
+            />
+          )}
+          {user.role === 'SUPER_ADMIN' && !projectDeleteBlock({ invoices: project._count.invoices }) && (
+            <DeleteRecordButton
+              kind="project" id={project.id} label={project.code} backTo="/projects"
+              note="Its milestones, tasks, issues and daily logs are deleted with it. Logged hours and expenses stay."
             />
           )}
           {project.stagingUrl && (
