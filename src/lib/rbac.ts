@@ -41,7 +41,7 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
 
   SALES: [
     // Their own attendance and leave only.
-    'attendance:read', 'attendance:create', 'leave:read', 'leave:create',
+    'attendance:read', 'leave:read', 'leave:create',
     'dashboard:read',
     'lead:read', 'lead:create', 'lead:update', 'lead:delete', 'lead:comment',
     'client:read', 'client:create', 'client:update',
@@ -58,7 +58,7 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
 
   DEVELOPER: [
     // Their own attendance and leave only.
-    'attendance:read', 'attendance:create', 'leave:read', 'leave:create',
+    'attendance:read', 'leave:read', 'leave:create',
     'dashboard:read',
     'project:read', 'project:update',
     'milestone:read', 'milestone:update',
@@ -76,7 +76,7 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
 
   MARKETING: [
     // Their own attendance and leave only.
-    'attendance:read', 'attendance:create', 'leave:read', 'leave:create',
+    'attendance:read', 'leave:read', 'leave:create',
     'dashboard:read',
     'brand:read', 'brand:create', 'brand:update',
     'campaign:read', 'campaign:create', 'campaign:update',
@@ -90,7 +90,7 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
 
   /** Invoices only, plus the personal pages every member of staff has. */
   ACCOUNTS: [
-    'attendance:read', 'attendance:create', 'leave:read', 'leave:create',
+    'attendance:read', 'leave:read', 'leave:create',
     'invoice:read', 'invoice:create', 'invoice:update', 'invoice:send', 'invoice:approve',
     'payment:read', 'payment:create', 'payment:update',
     // Picking who an invoice is for.

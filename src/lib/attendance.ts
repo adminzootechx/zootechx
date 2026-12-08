@@ -36,8 +36,8 @@ export const indiaTime = (value: Date) =>
     timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false,
   }).format(value);
 
-export function workedLabel(checkIn: Date, checkOut: Date | null): string {
-  if (!checkOut) return '—';
+export function workedLabel(checkIn: Date | null, checkOut: Date | null): string {
+  if (!checkIn || !checkOut) return '—';
   const minutes = Math.max(0, Math.round((checkOut.getTime() - checkIn.getTime()) / 60_000));
   return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')} m`;
 }
@@ -47,6 +47,55 @@ export function dayLabel(day: string, withWeekday = false): string {
     day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC',
     ...(withWeekday ? { weekday: 'short' as const } : {}),
   });
+}
+
+/** What one person's day shows on the attendance calendar. */
+export type DayMark = 'present' | 'absent' | 'leave' | 'leave-requested';
+
+export const DAY_MARK_LABELS: Record<DayMark, string> = {
+  present: 'Present',
+  absent: 'Absent',
+  leave: 'On leave',
+  'leave-requested': 'Leave requested',
+};
+
+/**
+ * Approved leave explains an absence, so it shows instead of "Absent"; someone
+ * marked present came in anyway. Leave still waiting for a decision shows only
+ * when nothing has been marked.
+ */
+export function dayMark(
+  status: 'PRESENT' | 'ABSENT' | null | undefined,
+  leave: 'APPROVED' | 'PENDING' | null | undefined
+): DayMark | null {
+  if (status === 'PRESENT') return 'present';
+  if (leave === 'APPROVED') return 'leave';
+  if (status === 'ABSENT') return 'absent';
+  if (leave === 'PENDING') return 'leave-requested';
+  return null;
+}
+
+/**
+ * The days a set of leave requests covers within [from, to], keyed
+ * "userId:YYYY-MM-DD". Approved wins over pending where two overlap.
+ */
+export function leaveDays(
+  leaves: Array<{ userId: string; fromDay: Date; toDay: Date; status: string }>,
+  from: string,
+  to: string
+): Map<string, 'APPROVED' | 'PENDING'> {
+  const out = new Map<string, 'APPROVED' | 'PENDING'>();
+  for (const l of leaves) {
+    if (l.status !== 'APPROVED' && l.status !== 'PENDING') continue;
+    let day = fromDbDay(l.fromDay) < from ? from : fromDbDay(l.fromDay);
+    const last = fromDbDay(l.toDay) > to ? to : fromDbDay(l.toDay);
+    while (day <= last) {
+      const key = `${l.userId}:${day}`;
+      if (out.get(key) !== 'APPROVED') out.set(key, l.status);
+      day = fromDbDay(new Date(toDbDay(day).getTime() + 86_400_000));
+    }
+  }
+  return out;
 }
 
 /**

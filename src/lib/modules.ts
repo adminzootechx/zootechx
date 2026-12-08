@@ -60,7 +60,7 @@ export const MODULES: Module[] = [
     grant: ['brand:read', 'brand:create', 'brand:update', 'campaign:read', 'campaign:create', 'campaign:update'],
   },
   { key: 'vault', label: 'Vault', resources: ['credential'], grant: ['credential:read'] },
-  { key: 'attendance', label: 'Attendance', resources: ['attendance'], grant: ['attendance:read', 'attendance:create'] },
+  { key: 'attendance', label: 'Attendance', resources: ['attendance'], grant: ['attendance:read'] },
   { key: 'leave', label: 'Leave', resources: ['leave'], grant: ['leave:read', 'leave:create'] },
   {
     key: 'timesheet', label: 'Timesheet', resources: ['timesheet'],

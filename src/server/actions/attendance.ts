@@ -5,10 +5,10 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { audit } from '@/lib/audit';
 import { notify } from '@/lib/notifications';
-import { requireContextUser, staffOnly } from '@/lib/attendance-server';
+import { requireContextUser } from '@/lib/attendance-server';
 import { todayInIndia } from '@/lib/todo';
 import {
-  LEAVE_TYPES, MAX_LEAVE_DAYS, dayCount, dayLabel, fromDbDay, indiaInstant, isDay, mayActOn, toDbDay,
+  LEAVE_TYPES, MAX_LEAVE_DAYS, dayCount, dayLabel, fromDbDay, isDay, mayActOn, toDbDay,
   type LeaveTypeKey,
 } from '@/lib/attendance';
 import type { ActionResult } from './billing';
@@ -16,8 +16,8 @@ import type { ActionResult } from './billing';
 /**
  * Attendance and leave.
  *
- * Every action decides on the server whose record it is. Staff act only on
- * their own; the day and the check-in time always come from the server clock.
+ * Every action decides on the server whose record it is. Only an admin marks
+ * attendance; staff see their own calendar and apply for leave.
  */
 
 function fail<T = unknown>(err: unknown): ActionResult<T> {
@@ -29,109 +29,106 @@ function refresh() {
   revalidatePath('/leave');
 }
 
-export async function checkInAction(): Promise<ActionResult> {
-  try {
-    const { user } = await requireContextUser('attendance', 'create');
-    const now = new Date();
-    try {
-      await prisma.attendance.create({
-        data: { userId: user.id, day: toDbDay(todayInIndia()), checkInAt: now },
-      });
-    } catch (err) {
-      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-        return { ok: false, error: 'You have already checked in today.' };
-      }
-      throw err;
-    }
-    refresh();
-    return { ok: true };
-  } catch (err) {
-    return fail(err);
-  }
-}
+/** Who the admin marks: active staff. Super Admins are not tracked. */
+const MARKED_ROLES = { in: ['SALES', 'DEVELOPER', 'MARKETING', 'ACCOUNTS'] } satisfies Prisma.EnumRoleFilter;
 
-export async function checkOutAction(): Promise<ActionResult> {
-  try {
-    const { user } = await requireContextUser('attendance', 'create');
-    const result = await prisma.attendance.updateMany({
-      where: { userId: user.id, day: toDbDay(todayInIndia()), checkOutAt: null },
-      data: { checkOutAt: new Date() },
-    });
-    if (result.count !== 1) {
-      return { ok: false, error: 'There is no open check-in for today.' };
-    }
-    refresh();
-    return { ok: true };
-  } catch (err) {
-    return fail(err);
-  }
-}
-
-/** An admin adds a missed day, or fixes a wrong one. */
-export async function correctAttendanceAction(input: {
+/**
+ * An admin marks one person present or absent for a day, or clears the mark.
+ * Staff do not record their own attendance any more.
+ */
+export async function markAttendanceAction(input: {
   userId: string;
   day: string;
-  checkIn: string;
-  checkOut?: string;
-  note: string;
+  status: 'PRESENT' | 'ABSENT' | 'CLEAR';
 }): Promise<ActionResult> {
   try {
     const { user, ip, userAgent } = await requireContextUser('attendance', 'update');
 
-    const time = /^([01]\d|2[0-3]):[0-5]\d$/;
-    if (!isDay(input.day) || input.day > todayInIndia()) {
+    const day = String(input?.day ?? '');
+    if (!isDay(day) || day > todayInIndia()) {
       return { ok: false, error: 'Choose a day that is not in the future.' };
     }
-    if (!time.test(input.checkIn) || (input.checkOut && !time.test(input.checkOut))) {
-      return { ok: false, error: 'Enter times as HH:MM.' };
+    const status = input?.status;
+    if (status !== 'PRESENT' && status !== 'ABSENT' && status !== 'CLEAR') {
+      return { ok: false, error: 'Mark them present or absent.' };
     }
-    if (input.checkOut && input.checkOut <= input.checkIn) {
-      return { ok: false, error: 'Check out has to be after check in.' };
-    }
-    const note = String(input.note ?? '').trim().slice(0, 300);
-    if (!note) return { ok: false, error: 'Say why you are changing it.' };
 
     const owner = await prisma.user.findFirst({
-      where: { id: input.userId, deletedAt: null, role: staffOnly },
+      where: { id: String(input?.userId ?? ''), deletedAt: null, role: MARKED_ROLES },
       select: { id: true, name: true, role: true },
     });
     if (!owner) return { ok: false, error: 'That person is not on the team.' };
     if (!mayActOn(user, owner)) {
-      return { ok: false, error: 'A Super admin has to change this entry.' };
+      return { ok: false, error: 'A Super admin has to mark this person.' };
     }
 
-    const data = {
-      checkInAt: indiaInstant(input.day, input.checkIn),
-      checkOutAt: input.checkOut ? indiaInstant(input.day, input.checkOut) : null,
-      note,
-      correctedById: user.id,
-    };
-    const key = { userId_day: { userId: owner.id, day: toDbDay(input.day) } };
-    const before = await prisma.attendance.findUnique({ where: key });
-    const saved = await prisma.attendance.upsert({
-      where: key,
-      create: { userId: owner.id, day: toDbDay(input.day), ...data },
-      update: data,
-    });
+    const key = { userId_day: { userId: owner.id, day: toDbDay(day) } };
+    const before = await prisma.attendance.findUnique({ where: key, select: { id: true, status: true } });
+    if (status === 'CLEAR') {
+      if (!before) return { ok: true };
+      await prisma.attendance.delete({ where: key });
+    } else {
+      await prisma.attendance.upsert({
+        where: key,
+        create: { userId: owner.id, day: toDbDay(day), status, correctedById: user.id },
+        update: { status, correctedById: user.id },
+      });
+    }
 
+    const word = status === 'CLEAR' ? 'Cleared' : status === 'PRESENT' ? 'Marked present' : 'Marked absent';
     await audit({
       actorId: user.id, actorEmail: user.email, actorRole: user.role,
-      action: before ? 'attendance.correct' : 'attendance.add',
-      entity: 'attendance', entityId: saved.id,
-      summary: `${before ? 'Corrected' : 'Added'} attendance for ${owner.name} on ${input.day}`,
-      metadata: {
-        before: before
-          ? { checkInAt: before.checkInAt.toISOString(), checkOutAt: before.checkOutAt?.toISOString() ?? null }
-          : null,
-        checkIn: input.checkIn,
-        checkOut: input.checkOut ?? null,
-        note,
-      },
+      action: status === 'CLEAR' ? 'attendance.clear' : 'attendance.mark',
+      entity: 'attendance', entityId: `${owner.id}:${day}`,
+      summary: `${word}: ${owner.name} on ${day}`,
+      metadata: { before: before?.status ?? null, after: status === 'CLEAR' ? null : status },
       ip, userAgent,
     });
 
     refresh();
     return { ok: true };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/**
+ * Marks everyone not yet marked for the day as present, skipping anyone on
+ * approved leave. Nobody already marked is changed.
+ */
+export async function markRestPresentAction(day: string): Promise<ActionResult<{ count: number }>> {
+  try {
+    const { user, ip, userAgent } = await requireContextUser('attendance', 'update');
+    day = String(day ?? '');
+    if (!isDay(day) || day > todayInIndia()) {
+      return { ok: false, error: 'Choose a day that is not in the future.' };
+    }
+
+    const people = await prisma.user.findMany({
+      where: {
+        deletedAt: null, status: 'ACTIVE', role: MARKED_ROLES,
+        attendance: { none: { day: toDbDay(day) } },
+        leaveRequests: { none: { status: 'APPROVED', fromDay: { lte: toDbDay(day) }, toDay: { gte: toDbDay(day) } } },
+      },
+      select: { id: true, role: true },
+    });
+    const allowed = people.filter((p) => mayActOn(user, p));
+    const { count } = await prisma.attendance.createMany({
+      data: allowed.map((p) => ({ userId: p.id, day: toDbDay(day), status: 'PRESENT' as const, correctedById: user.id })),
+      skipDuplicates: true,
+    });
+
+    await audit({
+      actorId: user.id, actorEmail: user.email, actorRole: user.role,
+      action: 'attendance.mark_rest',
+      entity: 'attendance', entityId: day,
+      summary: `Marked ${count} people present on ${day}`,
+      metadata: { userIds: allowed.map((p) => p.id) },
+      ip, userAgent,
+    });
+
+    refresh();
+    return { ok: true, data: { count } };
   } catch (err) {
     return fail(err);
   }

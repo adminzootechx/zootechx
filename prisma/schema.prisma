@@ -1367,7 +1367,11 @@ model Attendance {
   user   User     @relation("AttendanceUser", fields: [userId], references: [id], onDelete: Cascade)
   day    DateTime @db.Date
 
-  checkInAt  DateTime
+  /// Marked by an admin. Older rows came from staff checking in, so they count as present.
+  status AttendanceStatus @default(PRESENT)
+
+  /// Kept from when staff checked in and out themselves; no longer written.
+  checkInAt  DateTime?
   checkOutAt DateTime?
 
   /// Set when an admin adds or fixes the entry by hand.
@@ -1380,6 +1384,11 @@ model Attendance {
 
   @@unique([userId, day])
   @@index([day])
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
 }
 
 enum LeaveType {

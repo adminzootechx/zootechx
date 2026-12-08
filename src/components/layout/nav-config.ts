@@ -95,7 +95,7 @@ export const NAV_GROUPS: NavGroup[] = [
     icon: CalendarCheck,
     children: [
       { label: 'Attendance', href: '/attendance', icon: CalendarCheck, permission: ['attendance', 'read'],
-        hint: 'Check in, check out and past days' },
+        hint: 'Present and absent days, and leave' },
       { label: 'Leave', href: '/leave', icon: CalendarOff, permission: ['leave', 'read'],
         hint: 'Apply for leave and see its status' },
     ],
