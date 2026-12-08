@@ -33,7 +33,6 @@ export function CurrencyPicker({
   const [query, setQuery] = React.useState('');
   const [active, setActive] = React.useState(0);
   const listRef = React.useRef<HTMLDivElement>(null);
-  const touchY = React.useRef(0);
   const listId = React.useId();
 
   const results = React.useMemo(
@@ -75,7 +74,10 @@ export function CurrencyPicker({
   };
 
   return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
+    // Modal: the list takes over scrolling while it is open. Inside a dialog
+    // the dialog's own scroll lock otherwise swallows the wheel and the
+    // trackpad, and the list cannot be scrolled at all.
+    <Popover.Root open={open} onOpenChange={setOpen} modal>
       <Popover.Trigger asChild>
         <button
           type="button"
@@ -132,15 +134,7 @@ export function CurrencyPicker({
             />
           </div>}
           <div ref={listRef} id={listId} role="listbox" aria-label="Currencies" className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1"
-            // Inside a dialog the page's scroll lock swallows the wheel, so
-            // scroll the list by hand.
-            onWheel={(e) => { e.currentTarget.scrollTop += e.deltaY; }}
-            onTouchStart={(e) => { touchY.current = e.touches[0].clientY; }}
-            onTouchMove={(e) => {
-              const y = e.touches[0].clientY;
-              e.currentTarget.scrollTop += touchY.current - y;
-              touchY.current = y;
-            }} tabIndex={short ? 0 : -1} onKeyDown={short ? onKeyDown : undefined}>
+ tabIndex={short ? 0 : -1} onKeyDown={short ? onKeyDown : undefined}>
             {results.length === 0 && (
               <p className="px-2 py-6 text-center text-sm text-muted-foreground">No currency matches “{query}”.</p>
             )}
