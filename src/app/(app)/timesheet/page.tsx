@@ -6,7 +6,7 @@ import { requirePagePermission } from '@/lib/session';
 import { can, scopeFilter } from '@/lib/rbac';
 import { PageHeader } from '@/components/layout/app-shell';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { dayLabel, fromDbDay, toDbDay } from '@/lib/attendance';
 import { shiftDay, todayInIndia } from '@/lib/todo';
 import { staffOnly } from '@/lib/attendance-server';
@@ -67,12 +67,6 @@ export default async function TimesheetPage({
 
   const days = Array.from({ length: 7 }, (_, i) => shiftDay(start, i));
   const total = entries.reduce((s, e) => s + Number(e.hours), 0);
-  const perPerson = seesAll && !person
-    ? Object.entries(entries.reduce<Record<string, number>>((acc, e) => {
-        acc[e.user.name] = (acc[e.user.name] ?? 0) + Number(e.hours);
-        return acc;
-      }, {})).sort((a, b) => b[1] - a[1])
-    : [];
   const qs = (week: string) => `/timesheet?week=${week}${person ? `&person=${person}` : ''}`;
 
   return (
@@ -104,7 +98,6 @@ export default async function TimesheetPage({
           entries.filter((e) => fromDbDay(e.date) === d).reduce((sum, e) => sum + Number(e.hours), 0);
         const perDay = days.map((d) => ({ day: d, hours: hoursOn(d) }));
         const worked = perDay.filter((d) => d.hours > 0).map((d) => d.day);
-        const topPerson = perPerson[0]?.[1] ?? 0;
         return (
           <div className="space-y-6">
             <div className="grid grid-cols-7 gap-2">
@@ -120,28 +113,11 @@ export default async function TimesheetPage({
                       {toDbDay(day).toLocaleDateString('en-IN', { weekday: 'short', timeZone: 'UTC' })}
                     </span>
                     <span className="text-lg font-semibold">{Number(day.slice(8))}</span>
-                    <span className="mt-1.5 text-xs tabular text-muted-foreground">{hours ? `${hours.toFixed(1)}h` : '—'}</span>
                   </a>
                 );
               })}
             </div>
 
-            {perPerson.length > 0 && (
-              <Card>
-                <CardHeader className="pb-3"><CardTitle className="text-base">Hours by person</CardTitle></CardHeader>
-                <CardContent className="space-y-3 pt-0">
-                  {perPerson.map(([name, h]) => (
-                    <div key={name} className="flex items-center gap-3 text-sm">
-                      <span className="w-32 truncate">{name}</span>
-                      <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
-                        <div className="h-full rounded-full bg-primary" style={{ width: `${(h / topPerson) * 100}%` }} />
-                      </div>
-                      <span className="w-16 text-right font-semibold tabular">{h.toFixed(2)}h</span>
-                    </div>
-                  ))}
-                </CardContent>
-              </Card>
-            )}
 
             <div className="space-y-4">
               <div className="flex items-center justify-between">
