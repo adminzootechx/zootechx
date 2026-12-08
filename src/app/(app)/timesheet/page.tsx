@@ -66,7 +66,6 @@ export default async function TimesheetPage({
   ]);
 
   const days = Array.from({ length: 7 }, (_, i) => shiftDay(start, i));
-  const total = entries.reduce((s, e) => s + Number(e.hours), 0);
   const qs = (week: string) => `/timesheet?week=${week}${person ? `&person=${person}` : ''}`;
 
   return (
@@ -87,10 +86,7 @@ export default async function TimesheetPage({
         {start !== weekStart(today) && (
           <Button variant="ghost" size="sm" asChild><Link href={qs(today)}>This week</Link></Button>
         )}
-        <p className="text-sm text-muted-foreground sm:ml-auto">
-          Total <span className="font-semibold text-foreground tabular">{total.toFixed(2)}h</span>
-        </p>
-        {seesAll && <TimesheetPersonFilter people={people} week={start} person={person} />}
+        {seesAll && <div className="sm:ml-auto"><TimesheetPersonFilter people={people} week={start} person={person} /></div>}
       </div>
 
       {(() => {
@@ -132,17 +128,15 @@ export default async function TimesheetPage({
 
               {worked.map((day) => {
                 const rows = entries.filter((e) => fromDbDay(e.date) === day);
-                const dayTotal = rows.reduce((sum, e) => sum + Number(e.hours), 0);
                 return (
                   <Card key={day} id={`day-${day}`} className="scroll-mt-24 overflow-hidden">
                     <div className="flex items-center justify-between border-b bg-muted/40 px-5 py-3">
                       <p className="font-semibold">{dayLabel(day, true)}</p>
-                      <span className="ml-auto mr-3 text-xs text-muted-foreground">
-                        {seesAll && !person && (() => { const n = new Set(rows.map((e) => e.userId)).size; return `${n} ${n === 1 ? 'person' : 'people'} · total`; })()}
-                      </span>
-                      <span className="rounded-full bg-background px-3 py-1 text-sm font-semibold tabular shadow-sm">
-                        {dayTotal.toFixed(2)}h
-                      </span>
+                      {seesAll && !person && (
+                        <span className="text-xs text-muted-foreground">
+                          {(() => { const n = new Set(rows.map((e) => e.userId)).size; return `${n} ${n === 1 ? 'person' : 'people'}`; })()}
+                        </span>
+                      )}
                     </div>
                     {seesAll && !person ? (
                       <div className="divide-y">
@@ -159,9 +153,6 @@ export default async function TimesheetPage({
                               <span className="font-medium">{mine[0].user.name}</span>
                               <span className="text-xs text-muted-foreground">
                                 {mine.length} {mine.length === 1 ? 'entry' : 'entries'}
-                              </span>
-                              <span className="ml-auto font-semibold tabular">
-                                {mine.reduce((sum, e) => sum + Number(e.hours), 0).toFixed(2)}h
                               </span>
                             </summary>
                             <EntryList rows={mine} canDelete={() => true} indent />
@@ -197,7 +188,6 @@ function EntryList({ rows, canDelete, indent }: { rows: Row[]; canDelete: (e: Ro
             <p className="font-mono text-sm tabular">
               {hourLabel(e.startHour)} – {hourLabel(Math.min(24, e.startHour + Math.ceil(Number(e.hours))))}
             </p>
-            <p className="mt-0.5 text-xs text-muted-foreground tabular">{Number(e.hours).toFixed(2)} hours</p>
           </div>
           <div className="min-w-0 flex-1">
             <p className="break-words leading-relaxed">{e.description}</p>
