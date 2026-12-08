@@ -48,6 +48,7 @@ export default async function EditSowPage({ params }: { params: Promise<{ id: st
           text: editorText(sow.sourceText, sowSections(sow)),
         }}
         hasActiveLink={sow.shareLinks.length > 0}
+        canPrice={user.role === 'SUPER_ADMIN'}
       />
     </>
   );

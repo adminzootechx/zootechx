@@ -33,7 +33,8 @@ const asset = (file: string) => () => readFile(path.join(process.cwd(), 'public'
 
 export const LOGO = asset('logo.png');
 export const WAVE = asset('wave.png');
-export const SOW_CORNER = asset('sow-corner.png');
+// Cropped to its ink so it can sit flush in the page's top-right corner.
+export const SOW_CORNER = asset('sow-corner-flush.png');
 export const SIGNATURE = asset('signature.png');
 
 export interface StationeryCompany {
@@ -70,7 +71,7 @@ const s = StyleSheet.create({
   // Sized so the wordmark's ink lands where the sample's does; our artwork
   // carries more transparent padding, hence the larger box.
   pLogo: { position: 'absolute', left: 62.8, top: 0.4, width: 206.3, height: 63.4 },
-  pCorner: { position: 'absolute', left: 433.75, top: 7.1, width: 97.7, height: 59.3 },
+  pCorner: { position: 'absolute', right: 0, top: 0, width: 120, height: 83.8 },
   pRule: {
     position: 'absolute', left: 70.8, top: 814.75, width: 462.4, height: 0.5,
     backgroundColor: '#000000',

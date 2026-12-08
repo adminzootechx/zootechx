@@ -4,7 +4,7 @@ import { sowStatusKey } from '@/lib/sow/status';
 describe('proposal status label', () => {
   it('shows the admin review while a proposal is a draft', () => {
     expect(sowStatusKey('DRAFT', 'PENDING')).toBe('TO_REVIEW');
-    expect(sowStatusKey('DRAFT', 'ACCEPTED')).toBe('ACCEPTED');
+    expect(sowStatusKey('DRAFT', 'ACCEPTED')).toBe('READY_TO_SEND');
     expect(sowStatusKey('DRAFT', 'REJECTED')).toBe('REJECTED');
   });
 

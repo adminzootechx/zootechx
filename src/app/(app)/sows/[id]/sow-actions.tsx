@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { CurrencyPicker } from '@/components/ui/currency-picker';
 import { useToast } from '@/components/ui/toast';
 import { shareSowAction, revokeSowLinksAction, reviewSowAction } from '@/server/actions/sow';
 import { Textarea } from '@/components/ui/input';
@@ -171,23 +172,31 @@ export function SowActions({
  * here; the person who wrote it sees the outcome.
  */
 export function ReviewBanner({
-  sowId, review, note, author, canReview,
+  sowId, review, note, author, canReview, price,
 }: {
   sowId: string;
   review: 'PENDING' | 'ACCEPTED' | 'REJECTED';
   note: string | null;
   author: string | null;
   canReview: boolean;
+  /** The value and currency stored now, offered when accepting. */
+  price: { value: string; currency: string };
 }) {
   const router = useRouter();
   const { toast } = useToast();
   const [pending, startTransition] = useTransition();
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState('');
+  const [accepting, setAccepting] = useState(false);
+  const [priceForm, setPriceForm] = useState(price);
 
   const decide = (decision: 'ACCEPT' | 'REJECT') => {
     startTransition(async () => {
-      const res = await reviewSowAction(sowId, decision, decision === 'REJECT' ? reason : undefined);
+      const res = await reviewSowAction(
+        sowId, decision,
+        decision === 'REJECT' ? reason : undefined,
+        decision === 'ACCEPT' ? priceForm : undefined,
+      );
       if (!res.ok) {
         toast({ title: 'Could not save the decision', description: res.error, variant: 'error' });
         return;
@@ -197,6 +206,7 @@ export function ReviewBanner({
         variant: 'success',
       });
       setRejecting(false);
+      setAccepting(false);
       router.refresh();
     });
   };
@@ -224,12 +234,41 @@ export function ReviewBanner({
             <X />
             Reject
           </Button>
-          <Button onClick={() => decide('ACCEPT')} loading={pending}>
+          <Button onClick={() => { setPriceForm(price); setAccepting(true); }} disabled={pending}>
             <Check />
             Accept
           </Button>
         </div>
       )}
+
+      <Dialog open={accepting} onOpenChange={setAccepting}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Accept this scope of work</DialogTitle>
+            <DialogDescription>Set the price the client will see. You can change it later under Edit.</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3 sm:grid-cols-[1fr_130px]">
+            <div className="space-y-1.5">
+              <Label htmlFor="sow-value">Value</Label>
+              <Input
+                id="sow-value" inputMode="decimal" className="tabular" value={priceForm.value}
+                onChange={(e) => setPriceForm((p) => ({ ...p, value: e.target.value }))}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Currency</Label>
+              <CurrencyPicker value={priceForm.currency} onChange={(v) => setPriceForm((p) => ({ ...p, currency: v }))} />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAccepting(false)}>Cancel</Button>
+            <Button onClick={() => decide('ACCEPT')} loading={pending} disabled={!priceForm.value.trim()}>
+              <Check />
+              Accept
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={rejecting} onOpenChange={setRejecting}>
         <DialogContent className="max-w-sm">

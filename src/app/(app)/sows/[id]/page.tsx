@@ -141,6 +141,7 @@ export default async function SowDetail({ params }: { params: Promise<{ id: stri
           review={sow.reviewStatus}
           note={sow.reviewNote}
           author={sow.createdBy?.name ?? null}
+          price={{ value: Number(sow.value).toString(), currency: sow.currency }}
           canReview={user.role === 'SUPER_ADMIN' && can(user, 'sow', 'approve') && sow.status !== 'SIGNED'}
         />
       )}

@@ -15,11 +15,13 @@ import { parseSowText } from '@/lib/sow/parse';
 import { updateSowAction } from '@/server/actions/sow';
 
 export function EditForm({
-  sowId, initial, hasActiveLink,
+  sowId, initial, hasActiveLink, canPrice = false,
 }: {
   sowId: string;
   initial: { title: string; value: string; currency: string; text: string };
   hasActiveLink: boolean;
+  /** Only the admin changes the value and currency. */
+  canPrice?: boolean;
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -65,7 +67,7 @@ export function EditForm({
       )}
 
       <Card>
-        <CardContent className="grid gap-3 p-4 sm:grid-cols-[1fr_180px_110px]">
+        <CardContent className={`grid gap-3 p-4 ${canPrice ? 'sm:grid-cols-[1fr_180px_110px]' : ''}`}>
           <div className="space-y-1.5">
             <Label htmlFor="e-title">Title</Label>
             <Input
@@ -73,6 +75,7 @@ export function EditForm({
               onChange={(e) => set({ title: e.target.value })}
             />
           </div>
+          {canPrice && <>
           <div className="space-y-1.5">
             <Label htmlFor="e-value">Value</Label>
             <Input
@@ -84,6 +87,7 @@ export function EditForm({
             <Label>Currency</Label>
             <CurrencyPicker value={form.currency} onChange={(v) => set({ currency: v })} />
           </div>
+          </>}
         </CardContent>
       </Card>
 

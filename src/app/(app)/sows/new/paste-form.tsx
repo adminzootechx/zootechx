@@ -52,11 +52,14 @@ export function PasteProposalForm({
   clients,
   leads,
   fromLeadId,
+  canPrice = false,
 }: {
   clients: Array<{ id: string; name: string }>;
   leads: Array<{ id: string; name: string; company: string | null }>;
   /** Set when you came here from a lead, so it is already chosen. */
   fromLeadId?: string;
+  /** Only the admin sets the currency. */
+  canPrice?: boolean;
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -89,7 +92,7 @@ export function PasteProposalForm({
         title: title || undefined,
         text,
         value: parsed?.detectedValue ?? undefined,
-        currency,
+        currency: canPrice ? currency : undefined,
       });
       if (!res.ok || !res.data) {
         toast({ title: 'Could not create proposal', description: res.error, variant: 'error' });
@@ -117,7 +120,7 @@ export function PasteProposalForm({
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-3 pt-0">
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className={canPrice ? 'grid gap-3 sm:grid-cols-2' : 'space-y-1.5'}>
             <div className="space-y-1.5">
               <Label>For</Label>
               <Select value={party} onValueChange={setParty}>
@@ -149,10 +152,12 @@ export function PasteProposalForm({
                 </p>
               )}
             </div>
-            <div className="space-y-1.5">
-              <Label>Currency</Label>
-              <CurrencyPicker value={currency} onChange={setCurrency} />
-            </div>
+            {canPrice && (
+              <div className="space-y-1.5">
+                <Label>Currency</Label>
+                <CurrencyPicker value={currency} onChange={setCurrency} />
+              </div>
+            )}
           </div>
 
           <div className="space-y-1.5">

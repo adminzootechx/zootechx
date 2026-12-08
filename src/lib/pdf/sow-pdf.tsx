@@ -119,11 +119,10 @@ export function SowDocument({ data }: { data: SowPdfData }) {
 
         <Text style={s.docTitle}>Statement of Work (SOW)</Text>
         <Text style={s.docSub}>{cleanInline(data.title)}</Text>
-        {/* Not in the sample, which carries its reference elsewhere. Kept small
-            and grey: a signed proposal that cannot be cited by number is worse
-            than one with a quiet subtitle. */}
+        {/* The number stays off a proposal being sent. A signed copy keeps it,
+            so the agreement can be cited by its reference. */}
         <Text style={s.metaLine}>
-          {data.number}   ·   Prepared for {data.clientLegalName || data.clientName}   ·   {fmtDate(data.issueDate)}
+          {signed ? `${data.number}   ·   ` : ''}Prepared for {data.clientLegalName || data.clientName}   ·   {fmtDate(data.issueDate)}
         </Text>
         <View style={s.rule} />
 

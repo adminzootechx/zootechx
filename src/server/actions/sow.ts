@@ -123,7 +123,8 @@ async function assertParty(
 export async function reviewSowAction(
   sowId: string,
   decision: 'ACCEPT' | 'REJECT',
-  note?: string
+  note?: string,
+  price?: { value: string; currency: string }
 ): Promise<ActionResult> {
   try {
     const user = await requirePermission('sow', 'approve');
@@ -131,26 +132,37 @@ export async function reviewSowAction(
     if (decision !== 'ACCEPT' && decision !== 'REJECT') return { ok: false, error: 'Choose accept or reject.' };
     const reason = String(note ?? '').trim().slice(0, 1000);
     if (decision === 'REJECT' && reason.length < 2) return { ok: false, error: 'Say why it is rejected.' };
+    // Accepting sets the price: the person who wrote it cannot.
+    const value = String(price?.value ?? '').replace(/[,\s]/g, '');
+    if (decision === 'ACCEPT') {
+      if (!/^\d{1,12}(\.\d{1,2})?$/.test(value)) return { ok: false, error: 'Enter the value as a number.' };
+      if (!isCurrency(String(price?.currency))) return { ok: false, error: 'Choose a currency from the list.' };
+    }
 
     const sow = await prisma.sow.findFirst({
       where: { id: String(sowId) },
       select: { id: true, number: true, title: true, status: true, reviewStatus: true, createdById: true },
     });
     if (!sow) return { ok: false, error: 'That proposal no longer exists.' };
-    if (sow.status === 'SIGNED') return { ok: false, error: 'This proposal has already been signed.' };
+    if (sow.status !== 'DRAFT') return { ok: false, error: 'This proposal has already gone to the client.' };
     if (sow.reviewStatus !== 'PENDING') return { ok: false, error: 'This scope of work is not waiting for review.' };
 
     const status = decision === 'ACCEPT' ? 'ACCEPTED' : 'REJECTED';
     await prisma.sow.update({
       where: { id: sow.id },
-      data: { reviewStatus: status, reviewNote: reason || null, reviewedAt: new Date(), reviewedById: user.id },
+      data: {
+        reviewStatus: status, reviewNote: reason || null, reviewedAt: new Date(), reviewedById: user.id,
+        ...(decision === 'ACCEPT' ? { value, currency: price!.currency as Currency } : {}),
+      },
     });
 
     const { ip, userAgent } = await requestContext();
     await audit({
       actorId: user.id, actorEmail: user.email, actorRole: user.role,
       action: decision === 'ACCEPT' ? 'sow.accept' : 'sow.reject', entity: 'sow', entityId: sow.id,
-      summary: `${decision === 'ACCEPT' ? 'Accepted' : 'Rejected'} ${sow.number}${reason ? `: ${reason}` : ''}`,
+      summary: decision === 'ACCEPT'
+        ? `Accepted ${sow.number} at ${price!.currency} ${value}`
+        : `Rejected ${sow.number}: ${reason}`,
       ip, userAgent,
     });
 
@@ -199,7 +211,7 @@ export async function createSowAction(raw: unknown): Promise<ActionResult<{ id: 
         outOfScope: parsed.data.outOfScope,
         timeline: parsed.data.timeline,
         paymentTerms: parsed.data.paymentTerms,
-        currency: parsed.data.currency,
+        currency: user.role === 'SUPER_ADMIN' ? parsed.data.currency : 'INR',
         value: parsed.data.value.replace(/[,\s]/g, ''),
         startDate: parsed.data.startDate ? new Date(parsed.data.startDate) : null,
         endDate: parsed.data.endDate ? new Date(parsed.data.endDate) : null,
@@ -624,7 +636,9 @@ export async function createSowFromTextAction(input: {
         scope,
         sections: parsed.sections as unknown as Prisma.InputJsonValue,
         sourceText: input.text,
-        currency: (input.currency ?? 'INR') as Currency,
+        // Only the admin prices a proposal; a staff draft starts in rupees and
+        // the admin sets the currency when accepting it.
+        currency: (user.role === 'SUPER_ADMIN' ? input.currency ?? 'INR' : 'INR') as Currency,
         value,
         createdById: user.id,
       },
@@ -671,13 +685,16 @@ export async function updateSowAction(
     const title = cleanInline(String(input.title ?? '')).slice(0, 200);
     if (!title) return { ok: false, error: 'Give the proposal a title.' };
 
-    const value = String(input.value ?? '').replace(/[,\s]/g, '');
+    // Value and currency are the admin's to set; anyone else keeps what is stored.
+    const pricing = user.role === 'SUPER_ADMIN';
+    const value = pricing ? String(input.value ?? '').replace(/[,\s]/g, '') : sow.value.toString();
     if (!/^\d{1,12}(\.\d{1,2})?$/.test(value)) {
       return { ok: false, error: 'Enter the value as a number.' };
     }
-    if (!isCurrency(input.currency)) {
+    if (pricing && !isCurrency(input.currency)) {
       return { ok: false, error: 'Choose a currency from the list.' };
     }
+    input = { ...input, currency: pricing ? input.currency : sow.currency };
 
     const text = normaliseText(String(input.text ?? ''));
     if (text.length > 200_000) return { ok: false, error: 'That text is too long.' };

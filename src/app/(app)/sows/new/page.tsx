@@ -47,7 +47,7 @@ export default async function NewSowPage({
         title={user.role === 'SUPER_ADMIN' ? 'New proposal' : 'New scope of work'}
         subtitle={user.role === 'SUPER_ADMIN' ? undefined : 'It goes to the admin, who can edit it, accept it or reject it before it reaches the client.'}
       />
-      <PasteProposalForm clients={clients} leads={leads} fromLeadId={fromLead} />
+      <PasteProposalForm clients={clients} leads={leads} fromLeadId={fromLead} canPrice={user.role === 'SUPER_ADMIN'} />
     </>
   );
 }
