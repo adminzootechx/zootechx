@@ -15,7 +15,7 @@ import { invoiceStatusKey } from '@/lib/billing/status';
 import { Pagination } from '@/components/ui/pagination';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StatCard } from '@/components/dashboard/stat-card';
-import { formatMoney, toMinor, toNumber } from '@/lib/billing/money';
+import { formatMoney, inRupees } from '@/lib/billing/money';
 import { formatDate, paginate, pageCount, PAGE_SIZE } from '@/lib/utils';
 import { InvoiceFilters } from './filters';
 import { NewInvoiceButton } from './new-invoice-button';
@@ -73,14 +73,15 @@ export default async function InvoicesPage({
     prisma.invoice.count({ where }),
     prisma.invoice.findMany({
       where: { ...where, status: { in: ['SENT', 'PARTIALLY_PAID', 'OVERDUE'] } },
-      select: { balanceDue: true },
+      select: { balanceDue: true, fxRate: true },
     }),
-    prisma.invoice.aggregate({ where, _sum: { total: true, amountPaid: true } }),
+    // Rows, not a database sum: each invoice is turned into rupees at its own rate.
+    prisma.invoice.findMany({ where, select: { total: true, amountPaid: true, fxRate: true } }),
   ]);
 
-  const outstanding = toNumber(
-    outstandingRows.reduce((acc, r) => acc + toMinor(r.balanceDue.toString()), 0n)
-  );
+  const outstanding = outstandingRows.reduce((acc, r) => acc + inRupees(r.balanceDue, r.fxRate), 0);
+  const invoicedTotal = paidAgg.reduce((acc, r) => acc + inRupees(r.total, r.fxRate), 0);
+  const collectedTotal = paidAgg.reduce((acc, r) => acc + inRupees(r.amountPaid, r.fxRate), 0);
 
   return (
     <>
@@ -92,13 +93,13 @@ export default async function InvoicesPage({
       <div className="mb-5 grid gap-4 sm:grid-cols-3">
         <StatCard
           label="Total invoiced"
-          value={formatMoney(Number(paidAgg._sum.total ?? 0), 'INR', { compact: true })}
+          value={formatMoney(invoicedTotal, 'INR', { compact: true })}
           icon={Receipt}
           hint={`${total} invoices`}
         />
         <StatCard
           label="Collected"
-          value={formatMoney(Number(paidAgg._sum.amountPaid ?? 0), 'INR', { compact: true })}
+          value={formatMoney(collectedTotal, 'INR', { compact: true })}
           icon={Receipt}
           tone="success"
         />

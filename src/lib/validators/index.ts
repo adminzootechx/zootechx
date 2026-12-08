@@ -16,7 +16,9 @@ export const quickInvoiceSchema = z.object({
   clientId: z.string().optional(),
   clientName: z.string().optional(),
   amount: amountString,
-  currency: z.enum(['INR', 'USD']).default('INR'),
+  /// Any currency. Anything but INR carries the rupee rate it was raised at.
+  currency: z.string().default('INR').refine(isCurrency, 'Choose a currency from the list'),
+  fxRate: z.string().optional(),
   basis: z.enum(['EXCLUSIVE', 'INCLUSIVE']).default('EXCLUSIVE'),
   /// AUTO derives the treatment from company and client geography.
   /// EXEMPT charges no GST and issues a Bill of Supply instead of a tax

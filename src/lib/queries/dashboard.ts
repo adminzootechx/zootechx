@@ -1,7 +1,7 @@
 import { Prisma, type TaskStatus } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { fiscalYearFor } from '@/lib/billing/fiscal-year';
-import { toMinor, toNumber } from '@/lib/billing/money';
+import { inRupees, toMinor, toNumber } from '@/lib/billing/money';
 import type { CurrentUser } from '@/lib/session';
 import { dateToDay, dayToDate, shiftDay, todayInIndia } from '@/lib/todo';
 
@@ -22,22 +22,20 @@ export async function getAdminDashboard() {
   const now = new Date();
 
   const [
-    invoiceAgg, paidAgg, overdue, outstandingRows, leadCounts,
+    invoiceAgg, , overdue, outstandingRows, leadCounts,
     activeProjects, openTodos, overdueFollowUps, expenseAgg,
     recentInvoices, pipelineRows, monthlyRows,
   ] = await Promise.all([
-    prisma.invoice.aggregate({
+    // Rows, not a database sum: each invoice is turned into rupees at its own rate.
+    prisma.invoice.findMany({
       where: { kind: 'TAX_INVOICE', issueDate: { gte: fy.start }, status: { not: 'CANCELLED' } },
-      _sum: { total: true }, _count: true,
+      select: { total: true, amountPaid: true, fxRate: true },
     }),
-    prisma.invoice.aggregate({
-      where: { kind: 'TAX_INVOICE', issueDate: { gte: fy.start }, status: { not: 'CANCELLED' } },
-      _sum: { amountPaid: true },
-    }),
+    Promise.resolve(null),
     prisma.invoice.count({ where: { status: 'OVERDUE', kind: 'TAX_INVOICE' } }),
     prisma.invoice.findMany({
       where: { status: { in: ['SENT', 'PARTIALLY_PAID', 'OVERDUE'] }, kind: 'TAX_INVOICE' },
-      select: { balanceDue: true },
+      select: { balanceDue: true, fxRate: true },
     }),
     prisma.lead.groupBy({ by: ['status'], where: { deletedAt: null }, _count: true }),
     prisma.project.count({ where: { status: { in: ['PLANNING', 'IN_PROGRESS', 'QA'] } } }),
@@ -66,7 +64,7 @@ export async function getAdminDashboard() {
         issueDate: { gte: new Date(now.getFullYear() - 1, now.getMonth(), 1) },
         status: { not: 'CANCELLED' },
       },
-      select: { issueDate: true, total: true, amountPaid: true },
+      select: { issueDate: true, total: true, amountPaid: true, fxRate: true },
     }),
   ]);
 
@@ -83,8 +81,8 @@ export async function getAdminDashboard() {
   for (const row of monthlyRows) {
     const bucket = buckets.get(`${row.issueDate.getFullYear()}-${row.issueDate.getMonth()}`);
     if (!bucket) continue;
-    bucket.invoiced += toMinor(row.total.toString());
-    bucket.collected += toMinor(row.amountPaid.toString());
+    bucket.invoiced += toMinor(inRupees(row.total, row.fxRate).toFixed(2));
+    bucket.collected += toMinor(inRupees(row.amountPaid, row.fxRate).toFixed(2));
   }
 
   const revenueSeries = [...buckets.entries()].map(([key, v]) => {
@@ -98,10 +96,10 @@ export async function getAdminDashboard() {
 
   return {
     fyLabel: fy.label,
-    invoicedFy: Number(invoiceAgg._sum.total ?? 0),
-    collectedFy: Number(paidAgg._sum.amountPaid ?? 0),
-    invoiceCount: invoiceAgg._count,
-    outstanding: sumDecimals(outstandingRows, 'balanceDue'),
+    invoicedFy: invoiceAgg.reduce((a, r) => a + inRupees(r.total, r.fxRate), 0),
+    collectedFy: invoiceAgg.reduce((a, r) => a + inRupees(r.amountPaid, r.fxRate), 0),
+    invoiceCount: invoiceAgg.length,
+    outstanding: outstandingRows.reduce((a, r) => a + inRupees(r.balanceDue, r.fxRate), 0),
     overdueCount: overdue,
     expensesFy: Number(expenseAgg._sum.amount ?? 0),
     totalLeads,

@@ -23,6 +23,13 @@ export interface QuickInvoiceInput {
   /** The single amount field from the modal. */
   amount: string | number;
   currency?: Currency;
+  /**
+   * Set by the invoice form: bill in `currency` as chosen, a tax invoice too.
+   * Without it a tax invoice is raised in rupees (recurring schedules).
+   */
+  billInCurrency?: boolean;
+  /** Rupees per one unit of `currency`, as of the issue date. */
+  fxRate?: string | number;
   basis?: AmountBasis;
   kind?: InvoiceKind;
   description?: string;
@@ -168,7 +175,7 @@ export async function createQuickInvoice(
   // ---- 3. Calculate ----
   const kind = input.kind ?? 'TAX_INVOICE';
   const sourceCurrency = input.currency ?? (kind === 'TAX_INVOICE' ? 'INR' : client.currency);
-  const currency = kind === 'TAX_INVOICE' ? 'INR' : sourceCurrency;
+  const currency = kind === 'TAX_INVOICE' && !input.billInCurrency ? 'INR' : sourceCurrency;
   // Recurring schedules may still supply amounts explicitly denominated in USD.
   const inInvoiceCurrency = (value: string | number) => sourceCurrency === 'USD' && currency === 'INR'
     ? new Prisma.Decimal(value).mul(process.env.FX_USD_INR_FALLBACK ?? '86.5').toFixed(2)
@@ -199,8 +206,7 @@ export async function createQuickInvoice(
     new Date(issueDate.getTime() + (client.paymentTermDays ?? company.defaultPaymentTermDays) * 86_400_000);
 
   // ---- 5. FX ----
-  const fxRate =
-    currency === 'INR' ? 1 : Number(process.env.FX_USD_INR_FALLBACK ?? 86.5);
+  const fxRate = resolveFxRate(currency, input.fxRate);
 
   const description =
     input.description?.trim() ||
@@ -826,4 +832,17 @@ function snapshotCompany(company: Awaited<ReturnType<typeof getCompanyProfile>>)
       branch: company.bankBranch,
     },
   };
+}
+
+/**
+ * Rupees per unit of the invoice currency. INR is 1. Another currency needs
+ * the rate it was raised at; USD falls back to the configured rate.
+ */
+export function resolveFxRate(currency: string, entered?: string | number): number {
+  if (currency === 'INR') return 1;
+  const typed = entered === undefined || entered === '' ? NaN : Number(String(entered).replace(/[,\s]/g, ''));
+  if (Number.isFinite(typed) && typed > 0 && typed < 1_000_000) return Number(typed.toFixed(6));
+  if (entered !== undefined && entered !== '') throw new Error('Enter the exchange rate as a number above zero.');
+  if (currency === 'USD') return Number(process.env.FX_USD_INR_FALLBACK ?? 86.5);
+  throw new Error(`Enter how many rupees one ${currency} is worth.`);
 }

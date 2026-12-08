@@ -15,7 +15,6 @@ import { useToast } from '@/components/ui/toast';
 import { cn, formatDate } from '@/lib/utils';
 import { formatMoney } from '@/lib/billing/money';
 import { MoneyInput } from '@/components/ui/currency-picker';
-import { BILLING_CURRENCIES } from '@/lib/currencies';
 import {
   createQuickInvoiceAction, previewQuickInvoice,
   approveAndSendAction, searchClientsAction,
@@ -104,7 +103,10 @@ export function QuickInvoiceModal({
   const [taxTreatment, setTaxTreatment] = useState<'AUTO' | 'EXEMPT'>('AUTO');
   const [kind, setKind] = useState<'TAX_INVOICE' | 'PROFORMA'>('TAX_INVOICE');
   // A proforma may be in INR or USD; unset means the client's own currency.
-  const [proformaCurrency, setProformaCurrency] = useState<'INR' | 'USD' | null>(null);
+  // Unset means the client's own currency (rupees for a tax invoice).
+  const [chosenCurrency, setChosenCurrency] = useState<string | null>(null);
+  // Rupees for one unit of the chosen currency; needed for anything but INR.
+  const [fxRate, setFxRate] = useState('');
   const [description, setDescription] = useState('');
   // Lines after the first. The first is the Description and Amount above them.
   const [extraLines, setExtraLines] = useState<Array<{ description: string; amount: string }>>([]);
@@ -123,7 +125,7 @@ export function QuickInvoiceModal({
   const [sendEmail, setSendEmail] = useState(false);
   const [sendWhatsApp, setSendWhatsApp] = useState(false);
   const sending = sendEmail || sendWhatsApp;
-  const [result, setResult] = useState<{ paymentUrl: string; viewUrl: string; channels: string[] } | null>(null);
+  const [result, setResult] = useState<{ paymentUrl: string | null; viewUrl: string; channels: string[] } | null>(null);
 
   const pickerRef = useRef<HTMLDivElement>(null);
 
@@ -191,7 +193,7 @@ export function QuickInvoiceModal({
         taxTreatment,
         applyTds,
         kind,
-        currency: kind === 'PROFORMA' ? proformaCurrency ?? undefined : undefined,
+        currency: chosenCurrency ?? undefined,
       });
       if (stale) return;
       if (res.ok && res.data) setPreview(res.data as Preview);
@@ -202,15 +204,16 @@ export function QuickInvoiceModal({
       stale = true;
       clearTimeout(timer);
     };
-  }, [totalAmount, clientId, clientName, basis, taxTreatment, applyTds, kind, proformaCurrency]);
+  }, [totalAmount, clientId, clientName, basis, taxTreatment, applyTds, kind, chosenCurrency]);
 
   const selectedClient = clients.find((c) => c.id === clientId);
   // What will actually happen: the explicit override if the user set one,
   // otherwise whatever the server resolved from the client's configuration.
   const effectiveTds = applyTds ?? preview?.applyTds ?? false;
   const displayClient = selectedClient?.name || clientName;
-  const currency = (kind === 'TAX_INVOICE' ? 'INR' : proformaCurrency ?? selectedClient?.currency ?? 'INR') as 'INR' | 'USD';
-  const canContinue = Boolean(preview && linesComplete && (clientId || clientName.trim()) && Number(totalAmount.replace(/[,\s]/g, '')) > 0);
+  const currency = chosenCurrency ?? (kind === 'TAX_INVOICE' ? 'INR' : selectedClient?.currency ?? 'INR');
+  const rateOk = currency === 'INR' || Number(fxRate.replace(/[,\s]/g, '')) > 0;
+  const canContinue = Boolean(preview && linesComplete && rateOk && (clientId || clientName.trim()) && Number(totalAmount.replace(/[,\s]/g, '')) > 0);
 
   const create = async () => {
     const res = await createQuickInvoiceAction({
@@ -218,6 +221,7 @@ export function QuickInvoiceModal({
       clientName: clientId ? undefined : clientName,
       amount: totalAmount,
       currency,
+      fxRate: currency === 'INR' ? undefined : fxRate.trim() || undefined,
       basis,
       taxTreatment,
       kind,
@@ -399,13 +403,27 @@ export function QuickInvoiceModal({
                   autoFocus
                   className="h-11 [&_input]:text-lg [&_input]:font-medium"
                   currency={currency}
-                  codes={BILLING_CURRENCIES}
-                  onCurrencyChange={kind === 'PROFORMA' ? (c) => setProformaCurrency(c as 'INR' | 'USD') : undefined}
-                  fixed={kind === 'TAX_INVOICE'}
-                  fixedNote="A tax invoice is always raised in rupees for GST."
+                  onCurrencyChange={(c) => {
+                    setChosenCurrency(c);
+                    setFxRate(c === 'USD' ? '86.50' : '');
+                  }}
                 />
-                {kind === 'TAX_INVOICE' && (
-                  <p className="text-xs text-muted-foreground">Tax invoices are in rupees for GST. Use a proforma to bill in USD.</p>
+                {currency !== 'INR' && (
+                  <div className="mt-2 space-y-1.5 rounded-md border bg-muted/30 p-3">
+                    <Label htmlFor="qi-fx">Exchange rate</Label>
+                    <div className="flex items-center gap-2 text-sm">
+                      <span className="shrink-0 text-muted-foreground">1 {currency} =</span>
+                      <MoneyInput
+                        id="qi-fx" currency="INR" fixed placeholder="e.g. 90.25"
+                        value={fxRate} onChange={(e) => setFxRate(e.target.value)}
+                        className="max-w-48"
+                      />
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Today&apos;s rate to rupees. GST is reported in rupees at this rate.
+                      {currency !== 'USD' && ' Online payment is set up for INR and USD only, so the client pays this one by bank transfer.'}
+                    </p>
+                  </div>
                 )}
               </div>
 
@@ -651,7 +669,7 @@ export function QuickInvoiceModal({
                 <ChannelRow
                   icon={Mail}
                   title="Email"
-                  subtitle="PDF invoice attached, with a pay-now button"
+                  subtitle={currency === 'INR' || currency === 'USD' ? 'PDF invoice attached, with a pay-now button' : 'PDF invoice attached; the client pays by bank transfer'}
                   checked={sendEmail}
                   onChange={setSendEmail}
                 />
@@ -667,9 +685,10 @@ export function QuickInvoiceModal({
               <div className="flex items-start gap-2 rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground">
                 <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 <span>
-                  A print-ready PDF and a payment link are generated on approval, and a pending
-                  receivable is opened in the payments ledger. Switch on Email or WhatsApp to
-                  send it to the client now.
+                  {currency === 'INR' || currency === 'USD'
+                    ? 'A print-ready PDF and a payment link are generated on approval, and a pending receivable is opened in the payments ledger.'
+                    : `A print-ready PDF is generated on approval. Online payment is not set up for ${currency}, so there is no payment link: the client pays by bank transfer.`}
+                  {' '}Switch on Email or WhatsApp to send it to the client now.
                 </span>
               </div>
             </div>
@@ -708,7 +727,7 @@ export function QuickInvoiceModal({
             </DialogHeader>
 
             <div className="space-y-2">
-              <LinkRow label="Payment link" url={result.paymentUrl} onCopy={copy} />
+              {result.paymentUrl && <LinkRow label="Payment link" url={result.paymentUrl} onCopy={copy} />}
               <LinkRow label="Client view" url={result.viewUrl} onCopy={copy} />
             </div>
 

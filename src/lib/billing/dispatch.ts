@@ -129,8 +129,11 @@ export async function approveAndSendInvoice(
     throw new Error('This invoice has been cancelled.');
   }
 
-  // 1. Payment link first — the email and WhatsApp message carry it.
-  const link = await generatePaymentLink(invoiceId);
+  // 1. Payment link first — the email and WhatsApp message carry it. Online
+  //    payment is set up for INR and USD only; in any other currency the
+  //    client pays by bank transfer and the messages point at the invoice.
+  const online = invoice.currency === 'INR' || invoice.currency === 'USD';
+  const link = online ? await generatePaymentLink(invoiceId) : null;
 
   // 2. PDF (force a re-render so the stored copy is current).
   const pdfKey = await generateInvoicePdf(invoiceId, true);
@@ -171,13 +174,13 @@ export async function approveAndSendInvoice(
         invoiceNumber: invoice.number,
         amount: amountLabel,
         dueDate: dueLabel,
-        paymentUrl: link.url,
+        paymentUrl: link?.url ?? viewUrl,
         viewUrl,
         companyName,
       }),
       text:
         `Hi ${invoice.clientName},\n\nInvoice ${invoice.number} for ${amountLabel} is due on ${dueLabel}.\n\n` +
-        `Pay online: ${link.url}\nView invoice: ${viewUrl}\n\n— ${companyName}`,
+        `${link ? `Pay online: ${link.url}\n` : ''}View invoice: ${viewUrl}\n\n— ${companyName}`,
       attachmentKeys: [
         { key: pdfKey, filename: `${invoice.number.replace(/\//g, '-')}.pdf`, contentType: 'application/pdf' },
       ],
@@ -195,7 +198,7 @@ export async function approveAndSendInvoice(
     await queueWhatsApp({
       to: waTo,
       templateName: process.env.WHATSAPP_TEMPLATE_INVOICE ?? 'invoice_dispatch_v1',
-      bodyParams: [invoice.clientName, invoice.number, amountLabel, dueLabel, link.url],
+      bodyParams: [invoice.clientName, invoice.number, amountLabel, dueLabel, link?.url ?? viewUrl],
       documentUrl: await getStorageProvider().signedUrl(pdfKey, 7 * 86_400),
       documentFilename: `${invoice.number.replace(/\//g, '-')}.pdf`,
       invoiceId,
@@ -223,7 +226,8 @@ export async function approveAndSendInvoice(
       where: { invoiceId, status: 'PENDING' },
       select: { id: true },
     });
-    if (!alreadyPending) {
+    // A pending gateway payment only exists when there is an online link.
+    if (!alreadyPending && link) {
       await tx.payment.create({
         data: {
           invoiceId,
@@ -250,7 +254,7 @@ export async function approveAndSendInvoice(
         summary: queued.length
           ? `Sent ${invoice.number} to ${invoice.clientName} via ${queued.join(' + ')}`
           : `Approved ${invoice.number} for ${invoice.clientName} without sending it`,
-        metadata: { channels: queued, paymentLink: link.url, amount: invoice.total.toString() },
+        metadata: { channels: queued, paymentLink: link?.url ?? null, amount: invoice.total.toString() },
         ip: actor.ip,
       },
       tx
@@ -274,7 +278,7 @@ export async function approveAndSendInvoice(
     await processOutboundQueue(10).catch(() => undefined);
   }
 
-  return { invoice: updated, paymentUrl: link.url, viewUrl, pdfKey, channels: queued };
+  return { invoice: updated, paymentUrl: link?.url ?? null, viewUrl, pdfKey, channels: queued };
 }
 
 function invoiceEmailHtml(p: {

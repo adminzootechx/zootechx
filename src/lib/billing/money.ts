@@ -194,3 +194,12 @@ function westernWords(n: number): string {
   }
   return parts.join(' ').trim();
 }
+
+/**
+ * A stored amount in rupees, using the rate frozen on its invoice. Totals
+ * across invoices in different currencies only add up this way.
+ */
+export function inRupees(value: { toString(): string }, fxRate: { toString(): string } | null | undefined): number {
+  const rate = fxRate ? Number(fxRate.toString()) : 1;
+  return Number(value.toString()) * (Number.isFinite(rate) && rate > 0 ? rate : 1);
+}

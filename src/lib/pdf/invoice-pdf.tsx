@@ -84,6 +84,8 @@ export interface InvoicePdfData {
   issueDate: Date;
   dueDate: Date;
   currency: string;
+  /** Rupees per unit of `currency`; 1 for INR. */
+  fxRate?: string;
   taxTreatment: TaxTreatment;
   placeOfSupply?: string | null;
   sacCode?: string | null;
@@ -244,6 +246,22 @@ export function InvoiceDocument({ data }: { data: InvoicePdfData }) {
             <Text style={s.totalLabel}>Total</Text>
             <Text style={s.totalValue}>{money(data.total)}</Text>
           </View>
+
+          {/* GST is reported in rupees: show what the bill comes to in INR. */}
+          {data.currency !== 'INR' && data.fxRate && Number(data.fxRate) > 0 && (
+            <>
+              <TotalRow
+                label={`In rupees at 1 ${data.currency} = Rs. ${Number(data.fxRate).toFixed(4).replace(/\.?0+$/, '')}`}
+                value={`Rs. ${formatAmount((Number(data.total) * Number(data.fxRate)).toFixed(2), 'INR')}`}
+              />
+              {hasTax && (
+                <TotalRow
+                  label="GST in rupees"
+                  value={`Rs. ${formatAmount(((Number(data.cgst) + Number(data.sgst) + Number(data.igst)) * Number(data.fxRate)).toFixed(2), 'INR')}`}
+                />
+              )}
+            </>
+          )}
 
           {positive(data.tdsAmount) && (
             <>

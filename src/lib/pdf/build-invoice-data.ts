@@ -25,6 +25,7 @@ export function buildInvoicePdfData(
     issueDate: invoice.issueDate,
     dueDate: invoice.dueDate,
     currency: invoice.currency,
+    fxRate: invoice.fxRate.toString(),
     taxTreatment: invoice.taxTreatment as TaxTreatment,
     placeOfSupply: invoice.placeOfSupply,
     sacCode: invoice.sacCode,

@@ -1,7 +1,8 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import type { Prisma } from '@prisma/client';
+import type { Currency, Prisma } from '@prisma/client';
+import { isCurrency } from '@/lib/currencies';
 import { audit } from '@/lib/audit';
 import { scopeFilter } from '@/lib/rbac';
 import { canEditDescription } from '@/lib/billing/edit';
@@ -71,7 +72,7 @@ export async function previewQuickInvoice(input: {
   clientId?: string;
   clientName?: string;
   amount: string;
-  currency?: 'INR' | 'USD';
+  currency?: string;
   basis?: 'EXCLUSIVE' | 'INCLUSIVE';
   gstRate?: number;
   taxTreatment?: 'AUTO' | 'EXEMPT';
@@ -101,7 +102,9 @@ export async function previewQuickInvoice(input: {
           : ((client?.taxTreatmentOverride as TaxTreatment | null) ?? null),
     });
 
-    const currency = input.kind === 'PROFORMA' ? input.currency ?? client?.currency ?? 'INR' : 'INR';
+    const currency = input.currency && isCurrency(input.currency)
+      ? input.currency
+      : input.kind === 'PROFORMA' ? client?.currency ?? 'INR' : 'INR';
     const applyTds = input.applyTds ?? client?.applyTds ?? company.applyTdsByDefault;
 
     const tax = calculateTax({
@@ -169,7 +172,9 @@ export async function createQuickInvoiceAction(
         clientId: parsed.data.clientId,
         clientName: parsed.data.clientName,
         amount: parsed.data.amount,
-        currency: parsed.data.currency,
+        currency: parsed.data.currency as Currency,
+        billInCurrency: true,
+        fxRate: parsed.data.fxRate,
         basis: parsed.data.basis,
         description: parsed.data.description,
         items: parsed.data.items,
@@ -202,7 +207,7 @@ export async function createQuickInvoiceAction(
 export async function approveAndSendAction(
   invoiceId: string,
   options: { sendEmail?: boolean; sendWhatsApp?: boolean; emailTo?: string; whatsAppTo?: string } = {}
-): Promise<ActionResult<{ paymentUrl: string; viewUrl: string; channels: string[] }>> {
+): Promise<ActionResult<{ paymentUrl: string | null; viewUrl: string; channels: string[] }>> {
   try {
     const user = await requirePermission('invoice', 'send');
     const ctx = await requestContext();
