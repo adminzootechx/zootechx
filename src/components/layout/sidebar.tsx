@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ChevronDown, ChevronLeft } from 'lucide-react';
 import { NAV_GROUPS } from './nav-config';
@@ -34,6 +34,10 @@ export function Sidebar({
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
+  // Load the whole page while the pointer rests on a link, so by the click
+  // it is usually already here.
+  const warm = (href: string) => () => router.prefetch(href);
   const [collapsed, setCollapsed] = useState(false);
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const actor = { role, grants, disabled };
@@ -92,6 +96,8 @@ export function Sidebar({
                   <Link
                     href={group.children[0].href}
                     onClick={onNavigate}
+                    onMouseEnter={warm(group.children[0].href)}
+                    onFocus={warm(group.children[0].href)}
                     title={collapsed ? (group.children.length === 1 ? group.children[0].label : group.label) : undefined}
                     className={cn(rowClass(active), collapsed && 'justify-center')}
                   >
@@ -135,6 +141,8 @@ export function Sidebar({
                           <Link
                             href={child.href}
                             onClick={onNavigate}
+                            onMouseEnter={warm(child.href)}
+                            onFocus={warm(child.href)}
                             title={child.hint}
                             className={cn(
                               'block truncate rounded-lg px-2.5 py-1.5 text-sm transition-colors',

@@ -21,6 +21,10 @@ const nextConfig = {
     // Lets a page call forbidden() and render forbidden.tsx with a real 403.
     // Without it a refused page throws, and Next answers 500.
     authInterrupts: true,
+    // Reuse a page already visited in the last 30 s instead of asking the
+    // server again, so Back and jumping between tabs are instant. Any change
+    // saved through a server action still refreshes it straight away.
+    staleTimes: { dynamic: 30, static: 180 },
   },
 };
 
