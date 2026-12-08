@@ -14,7 +14,7 @@ import {
 } from '@/components/ui/select';
 import { useToast } from '@/components/ui/toast';
 import { createLeadAction } from '@/server/actions/crm';
-import { CurrencyPicker } from '@/components/ui/currency-picker';
+import { MoneyInput } from '@/components/ui/currency-picker';
 
 const SOURCES = [
   'WEBSITE', 'REFERRAL', 'META_ADS', 'GOOGLE_ADS', 'LINKEDIN',
@@ -161,18 +161,13 @@ export function NewLeadDialog({
                   </SelectContent>
                 </Select>
               </div>
-              <div className="space-y-1.5">
+              <div className="space-y-1.5 sm:col-span-2">
                 <Label htmlFor="l-value">Estimated value</Label>
-                <div className="flex gap-2">
-                  <div className="w-28 shrink-0">
-                    <CurrencyPicker value={form.currency} onChange={(v) => set('currency')(v)} />
-                  </div>
-                  <Input
-                    id="l-value" value={form.estimatedValue} inputMode="decimal"
-                    onChange={(e) => set('estimatedValue')(e.target.value)}
-                    className="tabular"
-                  />
-                </div>
+                <MoneyInput
+                  id="l-value" placeholder="0" value={form.estimatedValue}
+                  currency={form.currency} onCurrencyChange={(v) => set('currency')(v)}
+                  onChange={(e) => set('estimatedValue')(e.target.value)}
+                />
               </div>
             </div>
 

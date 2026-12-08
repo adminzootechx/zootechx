@@ -14,6 +14,8 @@ import { Switch, Separator } from '@/components/ui/misc';
 import { useToast } from '@/components/ui/toast';
 import { cn, formatDate } from '@/lib/utils';
 import { formatMoney } from '@/lib/billing/money';
+import { MoneyInput } from '@/components/ui/currency-picker';
+import { BILLING_CURRENCIES } from '@/lib/currencies';
 import {
   createQuickInvoiceAction, previewQuickInvoice,
   approveAndSendAction, searchClientsAction,
@@ -389,33 +391,22 @@ export function QuickInvoiceModal({
                     </button>
                   )}
                 </div>
-                {kind === 'PROFORMA' && (
-                  <div className="mb-2 inline-flex rounded-md border p-0.5 text-xs" role="radiogroup" aria-label="Currency">
-                    {(['INR', 'USD'] as const).map((c) => (
-                      <button
-                        key={c} type="button" role="radio" aria-checked={currency === c}
-                        onClick={() => setProformaCurrency(c)}
-                        className={cn('rounded px-2.5 py-1 font-medium', currency === c ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground')}
-                      >
-                        {c === 'INR' ? '₹ INR' : '$ USD'}
-                      </button>
-                    ))}
-                  </div>
+                <MoneyInput
+                  id="qi-amount"
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                  placeholder="100000"
+                  autoFocus
+                  className="h-11 [&_input]:text-lg [&_input]:font-medium"
+                  currency={currency}
+                  codes={BILLING_CURRENCIES}
+                  onCurrencyChange={kind === 'PROFORMA' ? (c) => setProformaCurrency(c as 'INR' | 'USD') : undefined}
+                  fixed={kind === 'TAX_INVOICE'}
+                  fixedNote="A tax invoice is always raised in rupees for GST."
+                />
+                {kind === 'TAX_INVOICE' && (
+                  <p className="text-xs text-muted-foreground">Tax invoices are in rupees for GST. Use a proforma to bill in USD.</p>
                 )}
-                <div className="relative">
-                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
-                    {currency === 'INR' ? '₹' : '$'}
-                  </span>
-                  <Input
-                    id="qi-amount"
-                    value={amount}
-                    onChange={(e) => setAmount(e.target.value)}
-                    placeholder="100000"
-                    inputMode="decimal"
-                    className="pl-7 text-lg font-medium tabular"
-                    autoFocus
-                  />
-                </div>
               </div>
 
               {/* What is being billed: on the main form, not tucked away. */}
