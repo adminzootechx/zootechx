@@ -22,7 +22,11 @@ export function AuthFrame({
       <div className="relative isolate hidden flex-1 flex-col justify-between overflow-hidden bg-primary p-10 text-primary-foreground lg:flex xl:p-14">
         <LoginBackdrop />
 
-        <Wordmark tone="light" height={24} />
+        {/* The panel turns light in dark mode, so the logo turns dark with it. */}
+        <div>
+          <Wordmark tone="light" height={24} className="dark:hidden" />
+          <Wordmark tone="dark" height={24} className="hidden dark:block" />
+        </div>
 
         <div className="max-w-md">
           <h1 className="display text-[2rem] xl:text-[2.25rem]">
@@ -41,7 +45,8 @@ export function AuthFrame({
       <div className="flex w-full shrink-0 flex-col items-center justify-center bg-background px-6 py-12 lg:w-[44%] lg:max-w-[36rem] lg:px-10 xl:px-14">
         <div className="w-full max-w-[23rem]">
           {/* The brand panel is hidden on a phone, so the mark belongs here. */}
-          <Wordmark height={24} className="mb-8 lg:hidden" />
+          <Wordmark height={24} className="mb-8 lg:hidden dark:hidden" />
+          <Wordmark tone="light" height={24} className="mb-8 hidden dark:block dark:lg:hidden" />
 
           <h2 className="display text-[1.75rem]">{title}</h2>
           {subtitle && <p className="mt-2 text-sm text-muted-foreground">{subtitle}</p>}
