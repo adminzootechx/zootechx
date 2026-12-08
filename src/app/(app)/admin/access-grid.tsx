@@ -49,17 +49,12 @@ export function AccessGrid({
                 <td className="px-4 py-3 font-medium">{m.label}</td>
                 {m.cells.map((c) => (
                   <td key={c.role} className="px-4 py-3 text-center">
-                    <div className="flex flex-col items-center gap-1">
-                      <Switch
-                        aria-label={`${m.label} for ${roles.find((r) => r.role === c.role)?.label}`}
-                        checked={c.enabled}
-                        disabled={pending}
-                        onCheckedChange={(on) => toggle(c.role, m.key, on)}
-                      />
-                      {!c.byDefault && (
-                        <span className="text-[10px] uppercase tracking-wide text-muted-foreground">Extra</span>
-                      )}
-                    </div>
+                    <Switch
+                      aria-label={`${m.label} for ${roles.find((r) => r.role === c.role)?.label}`}
+                      checked={c.enabled}
+                      disabled={pending}
+                      onCheckedChange={(on) => toggle(c.role, m.key, on)}
+                    />
                   </td>
                 ))}
               </tr>

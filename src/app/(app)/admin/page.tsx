@@ -20,7 +20,7 @@ export default async function AdminPanelPage() {
     <>
       <PageHeader
         title="Admin panel"
-        subtitle="Choose which modules each role can use. Turning a module off hides it and blocks it on the server. Modules marked “Extra” are not part of the role by default; turning one on gives that role the module’s standard access."
+        subtitle="Choose which modules each role can use. Turning a module off hides it and blocks it on the server."
       />
       <AccessGrid
         roles={PANEL_ROLES.map((r) => ({ role: r, label: ROLE_LABELS[r] }))}
