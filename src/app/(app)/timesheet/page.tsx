@@ -10,7 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { dayLabel, fromDbDay, toDbDay } from '@/lib/attendance';
 import { shiftDay, todayInIndia } from '@/lib/todo';
 import { staffOnly } from '@/lib/attendance-server';
-import { AddEntry, DeleteEntry, ExportCsv, TimesheetPersonFilter } from './controls';
+import { AddEntry, DeleteEntry, TimesheetPersonFilter } from './controls';
 
 export const metadata: Metadata = { title: 'Timesheet' };
 
@@ -106,17 +106,8 @@ export default async function TimesheetPage({
         const peak = Math.max(8, ...perDay.map((d) => d.hours));
         const daysWorked = perDay.filter((d) => d.hours > 0).length;
         const worked = perDay.filter((d) => d.hours > 0).map((d) => d.day);
-        const csvRows = entries.map((e) => ({
-          date: fromDbDay(e.date),
-          person: e.user.name,
-          start: hourLabel(e.startHour),
-          end: hourLabel(Math.min(24, e.startHour + Math.ceil(Number(e.hours)))),
-          hours: Number(e.hours).toFixed(2),
-          project: e.project?.name ?? '',
-          work: e.description,
-        }));
         const stats = [
-          { label: 'Hours this week', value: `${total.toFixed(1)}h` },
+          { label: seesAll && !person ? 'Team hours this week' : 'Hours this week', value: `${total.toFixed(1)}h` },
           { label: 'Days worked', value: `${daysWorked} of 7` },
           { label: 'Average per day worked', value: `${daysWorked ? (total / daysWorked).toFixed(1) : '0.0'}h` },
           { label: 'Entries', value: String(entries.length) },
@@ -175,7 +166,6 @@ export default async function TimesheetPage({
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <h2 className="text-lg font-semibold">Entries</h2>
-                <ExportCsv rows={csvRows} filename={`timesheet-${start}.csv`} />
               </div>
 
               {worked.length === 0 && (
@@ -191,43 +181,40 @@ export default async function TimesheetPage({
                   <Card key={day} id={`day-${day}`} className="scroll-mt-24 overflow-hidden">
                     <div className="flex items-center justify-between border-b bg-muted/40 px-5 py-3">
                       <p className="font-semibold">{dayLabel(day, true)}</p>
+                      <span className="ml-auto mr-3 text-xs text-muted-foreground">
+                        {seesAll && !person && (() => { const n = new Set(rows.map((e) => e.userId)).size; return `${n} ${n === 1 ? 'person' : 'people'} · total`; })()}
+                      </span>
                       <span className="rounded-full bg-background px-3 py-1 text-sm font-semibold tabular shadow-sm">
                         {dayTotal.toFixed(2)}h
                       </span>
                     </div>
-                    <ul className="divide-y">
-                      {rows.map((e) => (
-                        <li key={e.id} className="group flex items-start gap-4 px-5 py-4">
-                          <div className="w-28 shrink-0">
-                            <p className="font-mono text-sm tabular">
-                              {hourLabel(e.startHour)} – {hourLabel(Math.min(24, e.startHour + Math.ceil(Number(e.hours))))}
-                            </p>
-                            <p className="mt-0.5 text-xs text-muted-foreground tabular">{Number(e.hours).toFixed(2)} hours</p>
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <p className="break-words leading-relaxed">{e.description}</p>
-                            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                              {seesAll && (
-                                <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-                                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary/15 text-[10px] font-semibold text-foreground">
-                                    {e.user.name.slice(0, 1).toUpperCase()}
-                                  </span>
-                                  {e.user.name}
-                                </span>
-                              )}
-                              {e.project && (
-                                <span className="rounded-md bg-muted px-2 py-0.5 font-medium">{e.project.name}</span>
-                              )}
-                            </div>
-                          </div>
-                          {(seesAll || e.userId === user.id) && (
-                            <div className="shrink-0 opacity-60 transition-opacity group-hover:opacity-100">
-                              <DeleteEntry id={e.id} />
-                            </div>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
+                    {seesAll && !person ? (
+                      <div className="divide-y">
+                        {Object.values(rows.reduce<Record<string, typeof rows>>((acc, e) => {
+                          (acc[e.userId] ??= []).push(e);
+                          return acc;
+                        }, {})).map((mine) => (
+                          <details key={mine[0].userId} className="group/p">
+                            <summary className="flex cursor-pointer list-none items-center gap-3 px-5 py-3 hover:bg-muted/40">
+                              <ChevronRight className="h-4 w-4 text-muted-foreground transition-transform group-open/p:rotate-90" />
+                              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold">
+                                {mine[0].user.name.slice(0, 1).toUpperCase()}
+                              </span>
+                              <span className="font-medium">{mine[0].user.name}</span>
+                              <span className="text-xs text-muted-foreground">
+                                {mine.length} {mine.length === 1 ? 'entry' : 'entries'}
+                              </span>
+                              <span className="ml-auto font-semibold tabular">
+                                {mine.reduce((sum, e) => sum + Number(e.hours), 0).toFixed(2)}h
+                              </span>
+                            </summary>
+                            <EntryList rows={mine} canDelete={() => true} indent />
+                          </details>
+                        ))}
+                      </div>
+                    ) : (
+                      <EntryList rows={rows} canDelete={(e) => seesAll || e.userId === user.id} />
+                    )}
                   </Card>
                 );
               })}
@@ -236,5 +223,39 @@ export default async function TimesheetPage({
         );
       })()}
     </>
+  );
+}
+
+type Row = {
+  id: string; userId: string; startHour: number; hours: unknown; description: string;
+  project: { name: string } | null;
+};
+
+/** One person's entries for a day: time on the left, the work beside it. */
+function EntryList({ rows, canDelete, indent }: { rows: Row[]; canDelete: (e: Row) => boolean; indent?: boolean }) {
+  return (
+    <ul className={indent ? 'divide-y border-t' : 'divide-y'}>
+      {rows.map((e) => (
+        <li key={e.id} className={`group flex items-start gap-4 px-5 py-3 ${indent ? 'pl-14' : ''}`}>
+          <div className="w-28 shrink-0">
+            <p className="font-mono text-sm tabular">
+              {hourLabel(e.startHour)} – {hourLabel(Math.min(24, e.startHour + Math.ceil(Number(e.hours))))}
+            </p>
+            <p className="mt-0.5 text-xs text-muted-foreground tabular">{Number(e.hours).toFixed(2)} hours</p>
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="break-words leading-relaxed">{e.description}</p>
+            {e.project && (
+              <span className="mt-1.5 inline-block rounded-md bg-muted px-2 py-0.5 text-xs font-medium">{e.project.name}</span>
+            )}
+          </div>
+          {canDelete(e) && (
+            <div className="shrink-0 opacity-60 transition-opacity group-hover:opacity-100">
+              <DeleteEntry id={e.id} />
+            </div>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
