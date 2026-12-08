@@ -7,7 +7,7 @@ import { Switch } from '@/components/ui/misc';
 import { useToast } from '@/components/ui/toast';
 import { setRoleModuleAction } from '@/server/actions/settings';
 
-interface Cell { role: string; available: boolean; enabled: boolean }
+interface Cell { role: string; byDefault: boolean; enabled: boolean }
 
 export function AccessGrid({
   roles,
@@ -49,16 +49,17 @@ export function AccessGrid({
                 <td className="px-4 py-3 font-medium">{m.label}</td>
                 {m.cells.map((c) => (
                   <td key={c.role} className="px-4 py-3 text-center">
-                    {c.available ? (
+                    <div className="flex flex-col items-center gap-1">
                       <Switch
                         aria-label={`${m.label} for ${roles.find((r) => r.role === c.role)?.label}`}
                         checked={c.enabled}
                         disabled={pending}
                         onCheckedChange={(on) => toggle(c.role, m.key, on)}
                       />
-                    ) : (
-                      <span className="text-muted-foreground">—</span>
-                    )}
+                      {!c.byDefault && (
+                        <span className="text-[10px] uppercase tracking-wide text-muted-foreground">Extra</span>
+                      )}
+                    </div>
                   </td>
                 ))}
               </tr>

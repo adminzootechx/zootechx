@@ -221,6 +221,17 @@ export function scopeFilter(actor: Actor, resource: Resource): Record<string, un
     return { userId: actor.id };
   }
 
+  // Projects, daily logs and brands are member- or owner-scoped for every role
+  // that may see them: by default only Developers (projects) and Marketing
+  // (brands), but the admin panel can switch them on for other roles too.
+  if (resource === 'project') return { members: { some: { userId: actor.id } } };
+  if (resource === 'issue') return { project: { members: { some: { userId: actor.id } } } };
+  if (resource === 'progresslog') return { authorId: actor.id };
+  if (resource === 'brand') return { ownerId: actor.id };
+  if (resource === 'campaign') return { brand: { ownerId: actor.id } };
+  // Tasks are private to whoever they are assigned to.
+  if (resource === 'task') return { assigneeId: actor.id };
+
   switch (actor.role) {
     case 'SALES':
       if (resource === 'lead') return { ownerId: actor.id };
@@ -228,27 +239,13 @@ export function scopeFilter(actor: Actor, resource: Resource): Record<string, un
       // those for leads they own.
       if (resource === 'sow') return { OR: [{ createdById: actor.id }, { lead: { ownerId: actor.id } }] };
       if (resource === 'followup') return { assigneeId: actor.id };
-      // Missing until the to-do lists made tasks private: without it a Sales
-      // user saw every task in the company on "My tasks", admins' included.
-      if (resource === 'task') return { assigneeId: actor.id };
       return {};
 
     case 'DEVELOPER':
-      if (resource === 'project') return { members: { some: { userId: actor.id } } };
-      if (resource === 'task') return { assigneeId: actor.id };
-      if (resource === 'progresslog') return { authorId: actor.id };
-      if (resource === 'sow') return { createdById: actor.id };
-      if (resource === 'issue') return { project: { members: { some: { userId: actor.id } } } };
-      return {};
-
     case 'MARKETING':
-      if (resource === 'brand') return { ownerId: actor.id };
-      if (resource === 'campaign') return { brand: { ownerId: actor.id } };
-      if (resource === 'task') return { assigneeId: actor.id };
-      return {};
-
     case 'ACCOUNTS':
-      if (resource === 'task') return { assigneeId: actor.id };
+      // Scopes of work they wrote themselves (by default only Developers write them).
+      if (resource === 'sow') return { createdById: actor.id };
       return {};
 
     default:

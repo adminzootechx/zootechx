@@ -7,7 +7,7 @@ import { prisma } from './db';
 import { passwordVersion } from './password-version';
 import { type Action, type Actor, type Resource, can, hasRecordGrant } from './rbac';
 import { INVALIDATE_SESSION_URL } from './auth-routes';
-import { disabledResources } from './modules-server';
+import { moduleAccess } from './modules-server';
 
 /**
  * Server-side session helpers.
@@ -65,8 +65,10 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   // Issued before the last password change (or before this check existed).
   if (session.user.pwv !== passwordVersion(user.passwordHash)) return null;
 
-  // Modules a Super Admin has switched off for this role.
-  const disabled = user.role === 'SUPER_ADMIN' ? [] : await disabledResources(user.role);
+  // Modules a Super Admin has switched off, or on as extras, for this role.
+  const { disabled, extra } = user.role === 'SUPER_ADMIN'
+    ? { disabled: [], extra: [] }
+    : await moduleAccess(user.role);
 
   return {
     id: user.id,
@@ -75,9 +77,12 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     role: user.role,
     clientId: user.clientId,
     sudoUntil: user.sudoUntil,
-    grants: user.grants.map((g) =>
-      g.resourceId ? `${g.resource}:${g.action}:${g.resourceId}` : `${g.resource}:${g.action}`
-    ),
+    grants: [
+      ...user.grants.map((g) =>
+        g.resourceId ? `${g.resource}:${g.action}:${g.resourceId}` : `${g.resource}:${g.action}`
+      ),
+      ...extra,
+    ],
     disabled,
   };
 });

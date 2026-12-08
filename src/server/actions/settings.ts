@@ -87,9 +87,9 @@ export async function setRoleModuleAction(
     if (!target || !mod || typeof enabled !== 'boolean') {
       return { ok: false, error: 'Unknown role or module.' };
     }
-    if (!roleHasModule(target, mod)) {
-      return { ok: false, error: `${ROLE_LABELS[target]} does not use ${mod.label}.` };
-    }
+    // Every module can be switched for every role: off takes away a default,
+    // on adds the module's standard access as an extra.
+    const byDefault = roleHasModule(target, mod);
 
     await prisma.$transaction(async (tx) => {
       await tx.roleModuleAccess.upsert({
@@ -104,8 +104,8 @@ export async function setRoleModuleAction(
         action: 'settings.module_access',
         entity: 'settings',
         entityId: `${target}:${mod.key}`,
-        summary: `${enabled ? 'Turned on' : 'Turned off'} ${mod.label} for ${ROLE_LABELS[target]}`,
-        metadata: { role: target, module: mod.key, enabled },
+        summary: `${enabled ? 'Turned on' : 'Turned off'} ${mod.label} for ${ROLE_LABELS[target]}${byDefault ? '' : ' (extra access)'}`,
+        metadata: { role: target, module: mod.key, enabled, byDefault },
       }, tx);
     });
 

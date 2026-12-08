@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/db';
 import { can } from '@/lib/rbac';
 import { TODO_TEAMS, type TodoTeam } from '@/lib/todo';
+import { moduleAccessFor } from '@/lib/modules';
 
 /**
  * People an admin may put a to-do on, for one section: active staff who can
@@ -24,12 +25,24 @@ export async function eligibleAssignees(team: TodoTeam): Promise<Array<{ id: str
     orderBy: { name: 'asc' },
   });
 
+  // The admin panel's switches, so a module switched off (or on) for a role counts here too.
+  const switches = await prisma.roleModuleAccess.findMany({ select: { role: true, module: true, enabled: true } });
+
   return users
-    .filter((u) => can({
-      role: u.role,
-      // Same shape getCurrentUser builds, so an extra grant counts here too.
-      grants: u.grants.map((g) =>
-        g.resourceId ? `${g.resource}:${g.action}:${g.resourceId}` : `${g.resource}:${g.action}`),
-    }, resource, action))
+    .filter((u) => {
+      const access = u.role === 'SUPER_ADMIN'
+        ? { disabled: [], extra: [] }
+        : moduleAccessFor(u.role, switches.filter((s) => s.role === u.role));
+      return can({
+        role: u.role,
+        // Same shape getCurrentUser builds, so an extra grant counts here too.
+        grants: [
+          ...u.grants.map((g) =>
+            g.resourceId ? `${g.resource}:${g.action}:${g.resourceId}` : `${g.resource}:${g.action}`),
+          ...access.extra,
+        ],
+        disabled: access.disabled,
+      }, resource, action);
+    })
     .map(({ id, name }) => ({ id, name }));
 }

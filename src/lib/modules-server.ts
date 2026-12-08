@@ -1,12 +1,15 @@
 import type { Role } from '@prisma/client';
 import { prisma } from './db';
-import { moduleByKey } from './modules';
+import { moduleAccessFor } from './modules';
 
-/** Resources whose module a Super Admin has switched off for this role. */
-export async function disabledResources(role: Role): Promise<string[]> {
+/**
+ * The admin panel's switches for this role: resources switched off, and
+ * permissions switched on beyond the role's defaults.
+ */
+export async function moduleAccess(role: Role): Promise<{ disabled: string[]; extra: string[] }> {
   const rows = await prisma.roleModuleAccess.findMany({
-    where: { role, enabled: false },
-    select: { module: true },
+    where: { role },
+    select: { module: true, enabled: true },
   });
-  return rows.flatMap((r) => moduleByKey(r.module)?.resources ?? []);
+  return moduleAccessFor(role, rows);
 }

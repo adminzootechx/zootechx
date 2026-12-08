@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Role } from '@prisma/client';
 import { can, scopeFilter } from '@/lib/rbac';
-import { MODULES, PANEL_ROLES, roleHasModule, moduleByKey } from '@/lib/modules';
+import { MODULES, PANEL_ROLES, roleHasModule, moduleByKey, moduleAccessFor } from '@/lib/modules';
 import { LEAD_STAGES } from '@/lib/lead-stages';
 import { leadBaseSchema } from '@/lib/validators';
 
@@ -67,12 +67,86 @@ describe('admin panel module switches', () => {
     expect(can(actor('SUPER_ADMIN', 'u1', ['invoice']), 'invoice', 'read')).toBe(true);
   });
 
-  it('list only modules a role has by default', () => {
+  it('know which modules a role has by default', () => {
     expect(PANEL_ROLES).not.toContain('SUPER_ADMIN');
     expect(roleHasModule('ACCOUNTS', moduleByKey('invoices')!)).toBe(true);
     expect(roleHasModule('ACCOUNTS', moduleByKey('leads')!)).toBe(false);
     expect(roleHasModule('SALES', moduleByKey('invoices')!)).toBe(false);
     expect(MODULES.every((m) => m.resources.length > 0)).toBe(true);
+  });
+
+  it('give each module a grant that stays inside its own resources', () => {
+    for (const m of MODULES) {
+      expect(m.grant.length, m.key).toBeGreaterThan(0);
+      for (const p of m.grant) expect(m.resources, `${m.key}: ${p}`).toContain(p.split(':')[0]);
+    }
+  });
+
+  it('never hand out approvals, deletes of leads, or reassigning through a grant', () => {
+    const all = MODULES.flatMap((m) => m.grant);
+    for (const p of ['invoice:approve', 'expense:approve', 'sow:approve', 'sow:send', 'lead:delete', 'lead:assign', 'credential:reveal']) {
+      expect(all, p).not.toContain(p);
+    }
+  });
+});
+
+describe('admin panel extra access', () => {
+  const withSwitches = (role: Role, rows: Array<{ module: string; enabled: boolean }>, id = 'u1') => {
+    const { disabled, extra } = moduleAccessFor(role, rows);
+    return { id, role, grants: extra, disabled, clientId: null };
+  };
+
+  it('turning on a module a role lacks gives it that module, on the server check', () => {
+    expect(can(actor('SALES'), 'invoice', 'read')).toBe(false);
+    const sales = withSwitches('SALES', [{ module: 'invoices', enabled: true }]);
+    expect(can(sales, 'invoice', 'read')).toBe(true);
+    expect(can(sales, 'invoice', 'create')).toBe(true);
+    expect(can(sales, 'payment', 'create')).toBe(true);
+    expect(can(sales, 'invoice', 'approve')).toBe(false);
+    // Nothing outside the module.
+    expect(can(sales, 'project', 'read')).toBe(false);
+    expect(can(sales, 'expense', 'read')).toBe(false);
+  });
+
+  it('a saved switch that matches the default changes nothing', () => {
+    expect(moduleAccessFor('SALES', [{ module: 'invoices', enabled: false }])).toEqual({ disabled: [], extra: [] });
+    expect(moduleAccessFor('DEVELOPER', [{ module: 'projects', enabled: true }])).toEqual({ disabled: [], extra: [] });
+  });
+
+  it('turning off a default module still takes it away', () => {
+    const dev = withSwitches('DEVELOPER', [{ module: 'projects', enabled: false }]);
+    expect(can(dev, 'project', 'read')).toBe(false);
+  });
+
+  it('ignores modules it does not know', () => {
+    expect(moduleAccessFor('SALES', [{ module: 'nonsense', enabled: true }])).toEqual({ disabled: [], extra: [] });
+  });
+
+  it('a granted role still sees only its own records', () => {
+    const acc = withSwitches('ACCOUNTS', [
+      { module: 'projects', enabled: true },
+      { module: 'proposals', enabled: true },
+      { module: 'marketing', enabled: true },
+    ], 'me');
+    expect(can(acc, 'project', 'read')).toBe(true);
+    expect(scopeFilter(acc, 'project')).toEqual({ members: { some: { userId: 'me' } } });
+    expect(scopeFilter(acc, 'progresslog')).toEqual({ authorId: 'me' });
+    expect(scopeFilter(acc, 'sow')).toEqual({ createdById: 'me' });
+    expect(scopeFilter(acc, 'brand')).toEqual({ ownerId: 'me' });
+    const sales = withSwitches('SALES', [{ module: 'projects', enabled: true }], 'me');
+    expect(scopeFilter(sales, 'project')).toEqual({ members: { some: { userId: 'me' } } });
+  });
+
+  it('leaves default scopes as they were', () => {
+    expect(scopeFilter(actor('DEVELOPER', 'me'), 'project')).toEqual({ members: { some: { userId: 'me' } } });
+    expect(scopeFilter(actor('DEVELOPER', 'me'), 'sow')).toEqual({ createdById: 'me' });
+    expect(scopeFilter(actor('MARKETING', 'me'), 'brand')).toEqual({ ownerId: 'me' });
+    expect(scopeFilter(actor('SALES', 'me'), 'lead')).toEqual({ ownerId: 'me' });
+    expect(scopeFilter(actor('SALES', 'me'), 'sow')).toEqual({ OR: [{ createdById: 'me' }, { lead: { ownerId: 'me' } }] });
+    for (const role of ['SALES', 'DEVELOPER', 'MARKETING', 'ACCOUNTS'] as Role[]) {
+      expect(scopeFilter(actor(role, 'me'), 'task'), role).toEqual({ assigneeId: 'me' });
+    }
+    expect(scopeFilter(actor('SUPER_ADMIN'), 'project')).toEqual({});
   });
 });
 
