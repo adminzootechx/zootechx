@@ -11,6 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import {
   Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
+import { CurrencyPicker } from '@/components/ui/currency-picker';
 import { useToast } from '@/components/ui/toast';
 import { formatMoney } from '@/lib/billing/money';
 import { toBlocks } from '@/lib/sow/format';
@@ -64,7 +65,7 @@ export function PasteProposalForm({
   const [text, setText] = useState('');
   const [party, setParty] = useState(fromLeadId ? `lead:${fromLeadId}` : '');
   const [title, setTitle] = useState('');
-  const [currency, setCurrency] = useState<'INR' | 'USD'>('INR');
+  const [currency, setCurrency] = useState('INR');
   const [parsed, setParsed] = useState<Parsed | null>(null);
 
   const preview = (value: string) => {
@@ -150,13 +151,7 @@ export function PasteProposalForm({
             </div>
             <div className="space-y-1.5">
               <Label>Currency</Label>
-              <Select value={currency} onValueChange={(v) => setCurrency(v as 'INR' | 'USD')}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="INR">₹ INR</SelectItem>
-                  <SelectItem value="USD">$ USD</SelectItem>
-                </SelectContent>
-              </Select>
+              <CurrencyPicker value={currency} onChange={setCurrency} />
             </div>
           </div>
 

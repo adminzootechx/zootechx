@@ -15,7 +15,8 @@ import { sowSchema, sowSignSchema } from '@/lib/validators';
 import { parseSowText, type ParsedSection } from '@/lib/sow/parse';
 import { cleanInline } from '@/lib/sow/format';
 import { renderAndStoreSignedSow } from '@/lib/sow/render-signed';
-import { Prisma } from '@prisma/client';
+import { Prisma, type Currency } from '@prisma/client';
+import { isCurrency } from '@/lib/currencies';
 import type { ActionResult } from './billing';
 import { sowParty } from '@/lib/sow/party';
 import { stateNameFromCode } from '@/lib/billing/gst';
@@ -585,10 +586,13 @@ export async function createSowFromTextAction(input: {
   title?: string;
   text: string;
   value?: string;
-  currency?: 'INR' | 'USD';
+  currency?: string;
 }): Promise<ActionResult<{ id: string; number: string; sections: number }>> {
   try {
     const user = await requirePermission('sow', 'create');
+    if (input.currency !== undefined && !isCurrency(input.currency)) {
+      return { ok: false, error: 'Choose a currency from the list.' };
+    }
 
     const partyError = await assertParty(user, input);
     if (partyError) return { ok: false, error: partyError };
@@ -620,7 +624,7 @@ export async function createSowFromTextAction(input: {
         scope,
         sections: parsed.sections as unknown as Prisma.InputJsonValue,
         sourceText: input.text,
-        currency: input.currency ?? 'INR',
+        currency: (input.currency ?? 'INR') as Currency,
         value,
         createdById: user.id,
       },
@@ -671,8 +675,8 @@ export async function updateSowAction(
     if (!/^\d{1,12}(\.\d{1,2})?$/.test(value)) {
       return { ok: false, error: 'Enter the value as a number.' };
     }
-    if (input.currency !== 'INR' && input.currency !== 'USD') {
-      return { ok: false, error: 'Choose a currency.' };
+    if (!isCurrency(input.currency)) {
+      return { ok: false, error: 'Choose a currency from the list.' };
     }
 
     const text = normaliseText(String(input.text ?? ''));
@@ -711,7 +715,7 @@ export async function updateSowAction(
           ...content,
           title,
           value,
-          currency: input.currency as 'INR' | 'USD',
+          currency: input.currency as Currency,
           status: 'DRAFT',
           sentAt: null,
           viewedAt: null,

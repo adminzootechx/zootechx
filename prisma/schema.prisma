@@ -60,8 +60,9 @@ enum AmountBasis {
   INCLUSIVE // entered amount is gross; taxable value back-calculated
 }
 
-/// Values past INR and USD were added to the live database on 29 Oct 2026.
-/// Billing still offers INR and USD only; the rest are stored safely.
+/// Values past INR and USD were added to the live database on 29 Oct 2026;
+/// every other ISO 4217 currency in use was added on 8 Dec 2026 for proposals.
+/// Billing (invoices, payments, clients) still offers INR and USD only.
 enum Currency {
   INR
   USD
@@ -78,6 +79,145 @@ enum Currency {
   HKD
   MYR
   ZAR
+  AFN
+  ALL
+  AMD
+  AOA
+  ARS
+  AWG
+  AZN
+  BAM
+  BBD
+  BDT
+  BGN
+  BHD
+  BIF
+  BMD
+  BND
+  BOB
+  BRL
+  BSD
+  BTN
+  BWP
+  BYN
+  BZD
+  CDF
+  CLP
+  CNY
+  COP
+  CRC
+  CUP
+  CVE
+  CZK
+  DJF
+  DKK
+  DOP
+  DZD
+  EGP
+  ERN
+  ETB
+  FJD
+  FKP
+  GEL
+  GHS
+  GIP
+  GMD
+  GNF
+  GTQ
+  GYD
+  HNL
+  HTG
+  HUF
+  IDR
+  ILS
+  IQD
+  IRR
+  ISK
+  JMD
+  JOD
+  JPY
+  KES
+  KGS
+  KHR
+  KMF
+  KPW
+  KRW
+  KWD
+  KYD
+  KZT
+  LAK
+  LBP
+  LKR
+  LRD
+  LSL
+  LYD
+  MAD
+  MDL
+  MGA
+  MKD
+  MMK
+  MNT
+  MOP
+  MRU
+  MUR
+  MVR
+  MWK
+  MXN
+  MZN
+  NAD
+  NGN
+  NIO
+  NOK
+  NPR
+  OMR
+  PAB
+  PEN
+  PGK
+  PHP
+  PKR
+  PLN
+  PYG
+  RON
+  RSD
+  RUB
+  RWF
+  SBD
+  SCR
+  SDG
+  SEK
+  SHP
+  SLE
+  SOS
+  SRD
+  SSP
+  STN
+  SVC
+  SYP
+  SZL
+  THB
+  TJS
+  TMT
+  TND
+  TOP
+  TRY
+  TTD
+  TWD
+  TZS
+  UAH
+  UGX
+  UYU
+  UZS
+  VES
+  VND
+  VUV
+  WST
+  XAF
+  XCD
+  XOF
+  XPF
+  YER
+  ZMW
+  ZWG
 }
 
 enum LeadStatus {

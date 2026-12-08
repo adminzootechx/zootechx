@@ -8,9 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from '@/components/ui/select';
+import { CurrencyPicker } from '@/components/ui/currency-picker';
 import { useToast } from '@/components/ui/toast';
 import { SectionView } from '@/components/sow/section-view';
 import { parseSowText } from '@/lib/sow/parse';
@@ -84,13 +82,7 @@ export function EditForm({
           </div>
           <div className="space-y-1.5">
             <Label>Currency</Label>
-            <Select value={form.currency} onValueChange={(v) => set({ currency: v })}>
-              <SelectTrigger aria-label="Currency"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="INR">INR</SelectItem>
-                <SelectItem value="USD">USD</SelectItem>
-              </SelectContent>
-            </Select>
+            <CurrencyPicker value={form.currency} onChange={(v) => set({ currency: v })} />
           </div>
         </CardContent>
       </Card>

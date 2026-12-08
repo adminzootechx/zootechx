@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import type { Currency } from '@prisma/client';
+import { isCurrency } from '@/lib/currencies';
 
 /** Shared Zod schemas. The same schema validates the form and the server action. */
 
@@ -149,7 +151,9 @@ export const sowSchema = z.object({
   outOfScope: z.string().optional(),
   timeline: z.string().optional(),
   paymentTerms: z.string().optional(),
-  currency: z.enum(['INR', 'USD']).default('INR'),
+  // Any currency in use: a proposal is not billed in its own currency.
+  currency: z.string().default('INR').refine(isCurrency, 'Choose a currency from the list')
+    .transform((c) => c as Currency),
   value: amountString,
   startDate: z.string().optional(),
   endDate: z.string().optional(),
