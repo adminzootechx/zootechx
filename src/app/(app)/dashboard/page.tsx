@@ -25,6 +25,11 @@ export default async function DashboardPage() {
   const copy = DASHBOARD_TITLES[user.role];
 
   const admin = user.role === 'SUPER_ADMIN';
+  // Both admin query sets start together; awaiting them one after the other
+  // in the JSX doubled the wait.
+  const [adminData, departments] = admin
+    ? await Promise.all([getAdminDashboard(), getDepartmentPanels()])
+    : [null, null];
 
   // Resolved here rather than in the browser: the dashboard is server-rendered,
   // and a clock read on both sides gives two different answers near the hour.
@@ -42,10 +47,10 @@ export default async function DashboardPage() {
       {/* The admin dashboard opens with its own headline, which says something
           about the business rather than naming the screen. */}
       {!admin && <PageHeader title={copy.title} />}
-      {admin && (
+      {adminData && departments && (
         <AdminDashboard
-          data={await getAdminDashboard()}
-          departments={await getDepartmentPanels()}
+          data={adminData}
+          departments={departments}
           role={user.role}
           grants={user.grants}
           greeting={greeting}

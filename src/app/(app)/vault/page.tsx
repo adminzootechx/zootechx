@@ -1,4 +1,3 @@
-import type { Prisma } from '@prisma/client';
 import type { Metadata } from 'next';
 import { KeyRound } from 'lucide-react';
 import { prisma } from '@/lib/db';

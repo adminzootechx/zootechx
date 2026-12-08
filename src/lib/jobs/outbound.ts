@@ -1,4 +1,3 @@
-import type { MessageChannel } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { getEmailProvider } from '@/lib/integrations/email';
 import { getWhatsAppProvider, normalisePhone } from '@/lib/integrations/whatsapp';

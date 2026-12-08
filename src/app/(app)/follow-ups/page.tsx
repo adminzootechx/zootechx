@@ -10,10 +10,9 @@ import { scopeFilter } from '@/lib/rbac';
 import { PageHeader } from '@/components/layout/app-shell';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Clickable } from '@/components/ui/clickable-row';
-import { StatusBadge } from '@/components/ui/status-badge';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
-import { relativeTime, formatDate } from '@/lib/utils';
+import { relativeTime } from '@/lib/utils';
 import { CompleteFollowUp } from './complete-follow-up';
 
 export const metadata: Metadata = { title: 'Follow-ups' };

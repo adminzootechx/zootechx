@@ -22,7 +22,7 @@ export async function getAdminDashboard() {
   const now = new Date();
 
   const [
-    invoiceAgg, , overdue, outstandingRows, leadCounts,
+    invoiceAgg, overdue, outstandingRows, leadCounts,
     activeProjects, openTodos, overdueFollowUps, expenseAgg,
     recentInvoices, pipelineRows, monthlyRows,
   ] = await Promise.all([
@@ -31,7 +31,6 @@ export async function getAdminDashboard() {
       where: { kind: 'TAX_INVOICE', issueDate: { gte: fy.start }, status: { not: 'CANCELLED' } },
       select: { total: true, amountPaid: true, fxRate: true },
     }),
-    Promise.resolve(null),
     prisma.invoice.count({ where: { status: 'OVERDUE', kind: 'TAX_INVOICE' } }),
     prisma.invoice.findMany({
       where: { status: { in: ['SENT', 'PARTIALLY_PAID', 'OVERDUE'] }, kind: 'TAX_INVOICE' },
@@ -271,20 +270,15 @@ export async function getDepartmentPanels() {
   const OPEN_LEAD: Prisma.EnumLeadStatusFilter = { notIn: ['WON', 'LOST', 'DORMANT'] };
   const LIVE_PROJECT: Prisma.EnumProjectStatusFilter = { notIn: ['CLOSED', 'CANCELLED'] };
 
-  const [sales, developers, marketers] = await Promise.all([
-    prisma.user.findMany({
-      where: { role: 'SALES', deletedAt: null, status: 'ACTIVE' },
-      select: { id: true, name: true }, orderBy: { name: 'asc' },
-    }),
-    prisma.user.findMany({
-      where: { role: 'DEVELOPER', deletedAt: null, status: 'ACTIVE' },
-      select: { id: true, name: true }, orderBy: { name: 'asc' },
-    }),
-    prisma.user.findMany({
-      where: { role: 'MARKETING', deletedAt: null, status: 'ACTIVE' },
-      select: { id: true, name: true }, orderBy: { name: 'asc' },
-    }),
-  ]);
+  // One query for all three teams, split in memory.
+  const staff = await prisma.user.findMany({
+    where: { role: { in: ['SALES', 'DEVELOPER', 'MARKETING'] }, deletedAt: null, status: 'ACTIVE' },
+    select: { id: true, name: true, role: true }, orderBy: { name: 'asc' },
+  });
+  const team = (role: string) => staff.filter((u) => u.role === role).map(({ id, name }) => ({ id, name }));
+  const sales = team('SALES');
+  const developers = team('DEVELOPER');
+  const marketers = team('MARKETING');
 
   const salesIds = sales.map((u) => u.id);
   const devIds = developers.map((u) => u.id);
