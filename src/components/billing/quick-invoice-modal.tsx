@@ -235,9 +235,23 @@ export function QuickInvoiceModal({
     router.push(`/invoices/${invoiceId}`);
   };
 
+  /**
+   * The PDF opens as soon as the document exists. The tab is opened during the
+   * click itself, while the browser still allows it, and pointed at the PDF
+   * once the server answers; a pop-up opened after an await would be blocked.
+   */
+  const reservePdfTab = () => window.open('about:blank', '_blank');
+  const showPdf = (tab: Window | null, invoiceId: string | null) => {
+    if (!tab) return;
+    if (invoiceId) tab.location.href = `/api/invoices/${invoiceId}/pdf`;
+    else tab.close();
+  };
+
   const handleSaveDraft = () => {
+    const tab = reservePdfTab();
     startTransition(async () => {
       const draft = await create();
+      showPdf(tab, draft?.invoiceId ?? null);
       if (!draft) return;
       toast({ title: `${draft.number} saved as a draft`, variant: 'success' });
       openInvoice(draft.invoiceId);
@@ -245,8 +259,10 @@ export function QuickInvoiceModal({
   };
 
   const handleSend = () => {
+    const tab = reservePdfTab();
     startTransition(async () => {
       const invoice = await create();
+      showPdf(tab, invoice?.invoiceId ?? null);
       if (!invoice) return;
 
       const res = await approveAndSendAction(invoice.invoiceId, { sendEmail, sendWhatsApp });

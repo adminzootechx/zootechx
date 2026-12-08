@@ -16,7 +16,7 @@ export function AppShell({
   user,
   children,
 }: {
-  user: { id: string; name: string; email: string; role: Role; grants: string[] };
+  user: { id: string; name: string; email: string; role: Role; grants: string[]; disabled: string[] };
   children: React.ReactNode;
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -28,7 +28,7 @@ export function AppShell({
     <div className="flex h-screen overflow-hidden bg-background">
       {/* Desktop sidebar */}
       <div className="hidden lg:flex">
-        <Sidebar role={user.role} grants={user.grants} />
+        <Sidebar role={user.role} grants={user.grants} disabled={user.disabled} />
       </div>
 
       {/* Mobile drawer */}
@@ -39,7 +39,7 @@ export function AppShell({
             onClick={() => setMobileOpen(false)}
           />
           <div className="absolute left-0 top-0 h-full animate-fade-in">
-            <Sidebar role={user.role} grants={user.grants} onNavigate={() => setMobileOpen(false)} />
+            <Sidebar role={user.role} grants={user.grants} disabled={user.disabled} onNavigate={() => setMobileOpen(false)} />
           </div>
           <Button
             variant="ghost"
@@ -74,7 +74,7 @@ export function AppShell({
           <div className="flex-1 sm:hidden" />
 
           <div className="flex items-center gap-1">
-            <QuickActions role={user.role} grants={user.grants} />
+            <QuickActions role={user.role} grants={user.grants} disabled={user.disabled} />
             <ThemeToggle />
             <NotificationBell />
             <UserMenu name={user.name} email={user.email} role={user.role} />

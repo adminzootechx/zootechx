@@ -52,7 +52,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           recordFailure(email);
           return null;
         }
-        if (user.status === 'SUSPENDED') {
+        // Sub Admin and Client are retired roles; such accounts cannot sign in.
+        if (user.status === 'SUSPENDED' || user.role === 'SUB_ADMIN' || user.role === 'CLIENT') {
           throw new Suspended();
         }
 

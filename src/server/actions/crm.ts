@@ -735,7 +735,6 @@ export async function editMilestoneAction(id: string, raw: unknown): Promise<Act
     });
 
     revalidatePath(`/projects/${before.projectId}`);
-    revalidatePath('/portal');
     return { ok: true };
   } catch (err) {
     return fail(err);
@@ -762,7 +761,6 @@ export async function deleteMilestoneAction(id: string): Promise<ActionResult> {
     });
 
     revalidatePath(`/projects/${milestone.projectId}`);
-    revalidatePath('/portal');
     return { ok: true };
   } catch (err) {
     return fail(err);
@@ -810,7 +808,7 @@ export async function updateMilestoneAction(
         title: `Milestone complete — ${milestone.title}`,
         body: `${milestone.project.name} is now ${progressPct}% complete.`,
         linkUrl: `/projects/${milestone.projectId}`,
-        roles: ['SUPER_ADMIN', 'SUB_ADMIN'],
+        roles: ['SUPER_ADMIN'],
       });
     }
 
@@ -821,7 +819,6 @@ export async function updateMilestoneAction(
     });
 
     revalidatePath(`/projects/${milestone.projectId}`);
-    revalidatePath('/portal');
     return { ok: true };
   } catch (err) {
     return fail(err);

@@ -28,12 +28,7 @@ export interface BoardLead {
 }
 
 /**
- * Three columns, not eight.
- *
- * The early statuses share one column because the difference between New and
- * Qualified is not worth a drag across the screen, and Won, Lost and Dormant
- * are outcomes rather than stages — a lead sitting in them has stopped moving.
- * Both are still reachable from the card's menu, which lists every stage.
+ * One column per stage: New, Contacted, Negotiation.
  *
  * `holds` is what the column shows; `dropTo` is what a card dropped on it
  * becomes.
@@ -41,22 +36,14 @@ export interface BoardLead {
 const COLUMNS: Array<{
   label: string; tone: string; dropTo: LeadStatus; holds: LeadStatus[];
 }> = [
-  { label: 'Lead', tone: 'bg-sky-500', dropTo: 'QUALIFIED', holds: ['NEW', 'CONTACTED', 'QUALIFIED'] },
+  { label: 'New', tone: 'bg-sky-500', dropTo: 'NEW', holds: ['NEW'] },
+  { label: 'Contacted', tone: 'bg-indigo-500', dropTo: 'CONTACTED', holds: ['CONTACTED'] },
   { label: 'Negotiation', tone: 'bg-orange-500', dropTo: 'NEGOTIATION', holds: ['NEGOTIATION'] },
-  { label: 'Proposal', tone: 'bg-amber-500', dropTo: 'PROPOSAL_SENT', holds: ['PROPOSAL_SENT'] },
 ];
 
-/** Every stage, for the card menu — including the ones with no column. */
-const ALL_STAGES: Array<{ status: LeadStatus; label: string; tone: string }> = [
-  { status: 'NEW', label: 'New', tone: 'bg-sky-500' },
-  { status: 'CONTACTED', label: 'Contacted', tone: 'bg-indigo-500' },
-  { status: 'QUALIFIED', label: 'Qualified', tone: 'bg-violet-500' },
-  { status: 'PROPOSAL_SENT', label: 'Proposal sent', tone: 'bg-amber-500' },
-  { status: 'NEGOTIATION', label: 'Negotiation', tone: 'bg-orange-500' },
-  { status: 'WON', label: 'Won', tone: 'bg-emerald-500' },
-  { status: 'LOST', label: 'Lost', tone: 'bg-rose-500' },
-  { status: 'DORMANT', label: 'Dormant', tone: 'bg-muted-foreground' },
-];
+/** Every stage, for the card menu. */
+const ALL_STAGES: Array<{ status: LeadStatus; label: string; tone: string }> =
+  COLUMNS.map((c) => ({ status: c.dropTo, label: c.label, tone: c.tone }));
 
 const money = (value: string | null, currency: string) => {
   if (!value) return null;

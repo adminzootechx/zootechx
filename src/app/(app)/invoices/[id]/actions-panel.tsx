@@ -87,12 +87,17 @@ export function InvoiceActions({
    * recalculated, so the client is billed what they agreed to.
    */
   const convert = () => {
+    // Opened during the click so the browser allows it; pointed at the PDF
+    // once the new invoice exists.
+    const tab = window.open('about:blank', '_blank');
     startTransition(async () => {
       const res = await convertProformaAction(invoice.id);
       if (!res.ok || !res.data) {
+        tab?.close();
         toast({ title: 'Could not raise the tax invoice', description: res.error, variant: 'error' });
         return;
       }
+      if (tab) tab.location.href = `/api/invoices/${res.data.invoiceId}/pdf`;
       toast({
         title: `${res.data.number} created`,
         description: 'Opened as a draft so you can check it before sending.',

@@ -9,7 +9,7 @@ import {
 } from '@/components/ui/table';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { EmptyState } from '@/components/ui/empty-state';
-import { can, assignableRoles } from '@/lib/rbac';
+import { can, assignableRoles, canManageAccount } from '@/lib/rbac';
 import { NewMemberDialog } from './new-member';
 import { MemberRow, RemoveMemberButton } from './member-row';
 import { formatDate } from '@/lib/utils';
@@ -29,8 +29,6 @@ export default async function TeamPage({
   const users = await prisma.user.findMany({
     where: {
       deletedAt: null,
-      // A Sub Admin cannot see or manage Super Admin accounts.
-      ...(user.role === 'SUB_ADMIN' ? { role: { not: 'SUPER_ADMIN' } } : {}),
       ...(q ? { OR: [{ name: matches(q) }, { email: matches(q) }, { department: matches(q) }] } : {}),
     },
     orderBy: [{ role: 'asc' }, { name: 'asc' }],
@@ -43,34 +41,26 @@ export default async function TeamPage({
   const staff = users.filter((u) => u.role !== 'CLIENT');
   const portal = users.filter((u) => u.role === 'CLIENT');
 
-  // A Sub admin may add people but not another Super admin, so the picker is
-  // built from the same list the server action enforces.
+  // The picker is built from the same list the server action enforces.
   const mayAdd = can(user, 'user', 'create');
   const assignable = mayAdd ? assignableRoles(user.role) : [];
 
   // Mirrors the checks in updateTeamMemberAction / removeTeamMemberAction, so
-  // a button is only offered where the server would accept it: never on your
-  // own row, never on someone who outranks you.
-  const outranks = assignableRoles(user.role);
-  const staffRoles = outranks.filter((r): r is Exclude<typeof r, 'CLIENT'> => r !== 'CLIENT');
+  // a button is only offered where the server would accept it.
+  const staffRoles = assignableRoles(user.role).filter(
+    (r): r is Exclude<typeof r, 'CLIENT' | 'SUB_ADMIN'> => r !== 'CLIENT' && r !== 'SUB_ADMIN'
+  );
   const mayEdit = (u: { id: string; role: typeof user.role }) =>
-    can(user, 'user', 'update') && u.id !== user.id && u.role !== 'CLIENT' && outranks.includes(u.role);
+    can(user, 'user', 'update') && u.id !== user.id && canManageAccount(user.role, u.role);
   const mayRemove = (u: { id: string; role: typeof user.role }) =>
-    can(user, 'user', 'delete') && u.id !== user.id && outranks.includes(u.role);
-  const clients = assignable.includes('CLIENT')
-    ? await prisma.client.findMany({
-        where: { deletedAt: null },
-        select: { id: true, name: true },
-        orderBy: { name: 'asc' },
-      })
-    : [];
+    can(user, 'user', 'delete') && u.id !== user.id && canManageAccount(user.role, u.role);
 
   return (
     <>
       <PageHeader
         title="Team"
         action={
-          mayAdd ? <NewMemberDialog assignable={assignable} clients={clients} /> : undefined
+          mayAdd ? <NewMemberDialog assignable={assignable} /> : undefined
         }
       />
 
@@ -120,9 +110,9 @@ export default async function TeamPage({
       {portal.length > 0 && (
         <Card>
           <CardContent className="p-4">
-            <h2 className="mb-1 text-sm font-semibold">Client portal accounts</h2>
+            <h2 className="mb-1 text-sm font-semibold">Former client logins</h2>
             <p className="mb-3 text-xs text-muted-foreground">
-              These accounts can only reach /portal and only ever see their own company&apos;s data.
+              The client portal has been removed, so these accounts can no longer sign in.
             </p>
             <Table>
               <TableHeader>

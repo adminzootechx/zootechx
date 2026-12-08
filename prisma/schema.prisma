@@ -28,11 +28,15 @@ datasource db {
 
 enum Role {
   SUPER_ADMIN
+  /// Retired. Kept so old accounts and history still load; grants nothing.
   SUB_ADMIN
   SALES
   DEVELOPER
   MARKETING
+  /// Retired with the client portal. Kept for the same reason as SUB_ADMIN.
   CLIENT
+  /// Invoices only.
+  ACCOUNTS
 }
 
 enum UserStatus {
@@ -112,6 +116,13 @@ enum FollowUpStatus {
   DONE
   MISSED
   CANCELLED
+}
+
+/// The admin's decision on a scope of work written by someone else.
+enum SowReview {
+  PENDING
+  ACCEPTED
+  REJECTED
 }
 
 enum SowStatus {
@@ -342,6 +353,7 @@ model User {
   attendanceFixed  Attendance[]       @relation("AttendanceCorrector")
   leaveRequests    LeaveRequest[]     @relation("LeaveUser")
   leaveDecisions   LeaveRequest[]     @relation("LeaveDecider")
+  timesheet        TimesheetEntry[]
 
   @@index([role, status])
   @@index([clientId])
@@ -363,15 +375,15 @@ model Session {
 /// Per-resource ACL on top of the role matrix.
 /// Used for "permitted credentials" and any other explicit grant.
 model PermissionGrant {
-  id           String    @id @default(cuid())
-  userId       String
-  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  resource     String // e.g. "credential", "project", "brand"
-  resourceId   String? // null = all records of this resource
-  action       String // "read" | "write" | "delete" | "reveal"
-  grantedById  String?
-  grantedAt    DateTime  @default(now())
-  expiresAt    DateTime?
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  resource    String // e.g. "credential", "project", "brand"
+  resourceId  String? // null = all records of this resource
+  action      String // "read" | "write" | "delete" | "reveal"
+  grantedById String?
+  grantedAt   DateTime  @default(now())
+  expiresAt   DateTime?
 
   @@unique([userId, resource, resourceId, action])
   @@index([userId, resource])
@@ -408,7 +420,7 @@ model AuditLog {
 // ============================================================
 
 model CompanyProfile {
-  id        String @id @default("default")
+  id        String  @id @default("default")
   legalName String
   tradeName String?
   gstin     String?
@@ -424,10 +436,10 @@ model CompanyProfile {
   postalCode   String
   country      String  @default("India")
 
-  email     String
-  phone     String
-  website   String?
-  logoUrl   String?
+  email   String
+  phone   String
+  website String?
+  logoUrl String?
 
   bankName          String?
   bankAccountName   String?
@@ -438,18 +450,18 @@ model CompanyProfile {
   upiId             String?
 
   // Billing defaults used by the 2-field quick-invoice engine
-  defaultGstRate     Decimal     @default(18.000) @db.Decimal(6, 3)
-  defaultSacCode     String      @default("998314")
-  defaultAmountBasis AmountBasis @default(EXCLUSIVE)
-  defaultPaymentTermDays Int     @default(15)
+  defaultGstRate         Decimal     @default(18.000) @db.Decimal(6, 3)
+  defaultSacCode         String      @default("998314")
+  defaultAmountBasis     AmountBasis @default(EXCLUSIVE)
+  defaultPaymentTermDays Int         @default(15)
   /// Zero-rate exports under a Letter of Undertaking (no IGST on USD invoices).
-  exportUnderLut     Boolean     @default(true)
+  exportUnderLut         Boolean     @default(true)
   /// TDS u/s 194J is deducted by the client; tracked so AR reconciles.
-  defaultTdsRate     Decimal     @default(10.000) @db.Decimal(6, 3)
-  applyTdsByDefault  Boolean     @default(false)
-  invoicePrefix      String      @default("XCC")
-  defaultTerms       String      @default("Payment due within 15 days. Interest @18% p.a. on overdue amounts.")
-  defaultNotes       String?
+  defaultTdsRate         Decimal     @default(10.000) @db.Decimal(6, 3)
+  applyTdsByDefault      Boolean     @default(false)
+  invoicePrefix          String      @default("XCC")
+  defaultTerms           String      @default("Payment due within 15 days. Interest @18% p.a. on overdue amounts.")
+  defaultNotes           String?
 
   updatedAt DateTime @updatedAt
 }
@@ -457,12 +469,12 @@ model CompanyProfile {
 /// Gapless, per-financial-year invoice counters. Incremented inside a
 /// serialisable transaction so concurrent invoices never collide.
 model InvoiceSequence {
-  id       String      @id @default(cuid())
-  kind     InvoiceKind
+  id      String      @id @default(cuid())
+  kind    InvoiceKind
   /// Indian FY label, e.g. "26-27"
-  fyLabel  String
-  prefix   String
-  lastSeq  Int         @default(0)
+  fyLabel String
+  prefix  String
+  lastSeq Int         @default(0)
 
   @@unique([kind, fyLabel, prefix])
 }
@@ -472,28 +484,28 @@ model InvoiceSequence {
 // ============================================================
 
 model Lead {
-  id           String     @id @default(cuid())
-  name         String
-  company      String?
-  email        String?
-  phone        String?
+  id             String     @id @default(cuid())
+  name           String
+  company        String?
+  email          String?
+  phone          String?
   /// Normalised (lowercased email / digits-only phone) for duplicate detection.
-  dedupeEmail  String?
-  dedupePhone  String?
-  source       LeadSource @default(OTHER)
-  sourceDetail String?
-  status       LeadStatus @default(NEW)
-  score        Int        @default(0)
-  estimatedValue Decimal? @db.Decimal(14, 2)
-  currency     Currency   @default(INR)
-  requirement  String?
-  city         String?
-  stateCode    String?
+  dedupeEmail    String?
+  dedupePhone    String?
+  source         LeadSource @default(OTHER)
+  sourceDetail   String?
+  status         LeadStatus @default(NEW)
+  score          Int        @default(0)
+  estimatedValue Decimal?   @db.Decimal(14, 2)
+  currency       Currency   @default(INR)
+  requirement    String?
+  city           String?
+  stateCode      String?
 
-  ownerId   String?
-  owner     User?   @relation("LeadOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  ownerId     String?
+  owner       User?   @relation("LeadOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   createdById String?
-  createdBy User?   @relation("LeadCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdBy   User?   @relation("LeadCreator", fields: [createdById], references: [id], onDelete: SetNull)
 
   // Marketing sync provenance
   campaignId String?
@@ -502,8 +514,8 @@ model Lead {
 
   sows Sow[]
 
-  convertedClientId String?  @unique
-  convertedClient   Client?  @relation("LeadConversion", fields: [convertedClientId], references: [id], onDelete: SetNull)
+  convertedClientId String?   @unique
+  convertedClient   Client?   @relation("LeadConversion", fields: [convertedClientId], references: [id], onDelete: SetNull)
   convertedAt       DateTime?
   lostReason        String?
 
@@ -528,14 +540,14 @@ model Lead {
 }
 
 model Client {
-  id          String  @id @default(cuid())
-  name        String
-  legalName   String?
-  gstin       String?
-  pan         String?
-  email       String
-  phone       String?
-  website     String?
+  id        String  @id @default(cuid())
+  name      String
+  legalName String?
+  gstin     String?
+  pan       String?
+  email     String
+  phone     String?
+  website   String?
 
   addressLine1 String?
   addressLine2 String?
@@ -546,12 +558,12 @@ model Client {
   postalCode   String?
   country      String  @default("India")
 
-  currency        Currency    @default(INR)
+  currency             Currency      @default(INR)
   /// Overrides the derived treatment when set (e.g. SEZ clients).
   taxTreatmentOverride TaxTreatment?
-  paymentTermDays Int         @default(15)
-  applyTds        Boolean     @default(false)
-  tdsRate         Decimal?    @db.Decimal(6, 3)
+  paymentTermDays      Int           @default(15)
+  applyTds             Boolean       @default(false)
+  tdsRate              Decimal?      @db.Decimal(6, 3)
 
   accountManagerId String?
   accountManager   User?   @relation("AccountManager", fields: [accountManagerId], references: [id], onDelete: SetNull)
@@ -562,9 +574,9 @@ model Client {
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
-  portalUsers User[]        @relation("ClientPortalUsers")
+  portalUsers User[]             @relation("ClientPortalUsers")
   contacts    ClientContact[]
-  fromLead    Lead?         @relation("LeadConversion")
+  fromLead    Lead?              @relation("LeadConversion")
   followUps   FollowUp[]
   sows        Sow[]
   projects    Project[]
@@ -582,33 +594,33 @@ model Client {
 }
 
 model ClientContact {
-  id        String  @id @default(cuid())
+  id        String   @id @default(cuid())
   clientId  String
-  client    Client  @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
   name      String
   email     String
   phone     String?
   role      String?
-  isPrimary Boolean @default(false)
+  isPrimary Boolean  @default(false)
   createdAt DateTime @default(now())
 
   @@index([clientId])
 }
 
 model FollowUp {
-  id       String          @id @default(cuid())
+  id       String  @id @default(cuid())
   leadId   String?
-  lead     Lead?           @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  lead     Lead?   @relation(fields: [leadId], references: [id], onDelete: Cascade)
   clientId String?
-  client   Client?         @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  client   Client? @relation(fields: [clientId], references: [id], onDelete: Cascade)
 
-  channel  FollowUpChannel
-  status   FollowUpStatus  @default(PENDING)
-  subject  String
-  notes    String?
-  dueAt    DateTime
+  channel     FollowUpChannel
+  status      FollowUpStatus  @default(PENDING)
+  subject     String
+  notes       String?
+  dueAt       DateTime
   completedAt DateTime?
-  outcome  String?
+  outcome     String?
 
   assigneeId String?
   assignee   User?   @relation("FollowUpAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
@@ -645,25 +657,25 @@ model Activity {
 // ============================================================
 
 model Sow {
-  id       String    @id @default(cuid())
-  number   String    @unique
-  title    String
+  id     String @id @default(cuid())
+  number String @unique
+  title  String
 
   /// A proposal is written for whoever might sign it, and until they do that is
   /// a lead, not a client. Signing creates the client and fills clientId in;
   /// before that only leadId is set. Exactly one of the two always is, which a
   /// database CHECK enforces because Prisma cannot express it.
   clientId String?
-  client   Client?   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  client   Client? @relation(fields: [clientId], references: [id], onDelete: Cascade)
   leadId   String?
-  lead     Lead?     @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  lead     Lead?   @relation(fields: [leadId], references: [id], onDelete: SetNull)
 
-  status    SowStatus @default(DRAFT)
-  scope     String // markdown
+  status       SowStatus @default(DRAFT)
+  scope        String // markdown
   /// Parsed sections from pasted text, in document order. Shape: ParsedSection[]
-  sections  Json?
+  sections     Json?
   /// The original pasted text, kept so a proposal can be re-parsed later.
-  sourceText String?
+  sourceText   String?
   deliverables String?
   assumptions  String?
   outOfScope   String?
@@ -682,11 +694,18 @@ model Sow {
   /// Storage key of the countersigned PDF, written when the client signs.
   signedPdfKey String?
 
-  sentAt   DateTime?
-  viewedAt DateTime?
-  signedAt DateTime?
-  rejectedAt DateTime?
+  sentAt          DateTime?
+  viewedAt        DateTime?
+  signedAt        DateTime?
+  rejectedAt      DateTime?
   rejectionReason String?
+
+  /// Set when a non-admin writes it: it goes to the admin, who edits, accepts
+  /// or rejects it. Null for the admin's own and for older proposals.
+  reviewStatus SowReview?
+  reviewNote   String?
+  reviewedAt   DateTime?
+  reviewedById String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -703,16 +722,16 @@ model Sow {
 }
 
 model SowMilestone {
-  id          String  @id @default(cuid())
+  id          String    @id @default(cuid())
   sowId       String
-  sow         Sow     @relation(fields: [sowId], references: [id], onDelete: Cascade)
+  sow         Sow       @relation(fields: [sowId], references: [id], onDelete: Cascade)
   title       String
   description String?
   /// Percent of SOW value billed at this milestone.
-  percentage  Decimal @db.Decimal(6, 3)
-  amount      Decimal @db.Decimal(14, 2)
+  percentage  Decimal   @db.Decimal(6, 3)
+  amount      Decimal   @db.Decimal(14, 2)
   dueDate     DateTime?
-  position    Int     @default(0)
+  position    Int       @default(0)
 
   invoices Invoice[]
 
@@ -721,14 +740,14 @@ model SowMilestone {
 
 /// Legally meaningful e-signature record: who, when, from where, and what they signed.
 model SowSignature {
-  id          String   @id @default(cuid())
-  sowId       String   @unique
-  sow         Sow      @relation(fields: [sowId], references: [id], onDelete: Cascade)
-  signerName  String
-  signerEmail String
-  signerTitle String?
-  ipAddress   String
-  userAgent   String
+  id            String   @id @default(cuid())
+  sowId         String   @unique
+  sow           Sow      @relation(fields: [sowId], references: [id], onDelete: Cascade)
+  signerName    String
+  signerEmail   String
+  signerTitle   String?
+  ipAddress     String
+  userAgent     String
   /// Typed name or base64 PNG of the drawn signature.
   signatureData String
   /// Explicit consent to be legally bound (IT Act 2000 / ESIGN).
@@ -750,14 +769,14 @@ model ShareLink {
   invoiceId String?
   invoice   Invoice?      @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
 
-  createdById String?
-  expiresAt   DateTime
-  revokedAt   DateTime?
-  revokedById String?
-  viewCount   Int       @default(0)
+  createdById  String?
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  revokedById  String?
+  viewCount    Int       @default(0)
   lastViewedAt DateTime?
   lastViewedIp String?
-  createdAt   DateTime  @default(now())
+  createdAt    DateTime  @default(now())
 
   @@index([sowId])
   @@index([invoiceId])
@@ -783,17 +802,17 @@ model Project {
   leadDevId String?
   leadDev   User?   @relation("ProjectLead", fields: [leadDevId], references: [id], onDelete: SetNull)
 
-  startDate    DateTime?
+  startDate     DateTime?
   targetEndDate DateTime?
   actualEndDate DateTime?
   /// 0-100, recomputed from milestone completion.
-  progressPct  Int      @default(0)
-  budgetHours  Decimal? @db.Decimal(10, 2)
+  progressPct   Int       @default(0)
+  budgetHours   Decimal?  @db.Decimal(10, 2)
   /// Visible to the client portal.
-  clientVisible Boolean @default(true)
-  repoUrl      String?
-  stagingUrl   String?
-  liveUrl      String?
+  clientVisible Boolean   @default(true)
+  repoUrl       String?
+  stagingUrl    String?
+  liveUrl       String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -805,6 +824,7 @@ model Project {
   tasks        Task[]
   invoices     Invoice[]
   expenses     Expense[]
+  timesheet    TimesheetEntry[]
 
   @@index([clientId, status])
   @@index([status, targetEndDate])
@@ -825,20 +845,20 @@ model ProjectMember {
 }
 
 model Milestone {
-  id          String          @id @default(cuid())
-  projectId   String
-  project     Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  title       String
-  description String?
-  status      MilestoneStatus @default(PENDING)
-  dueDate     DateTime?
-  completedAt DateTime?
-  approvedAt  DateTime?
+  id             String          @id @default(cuid())
+  projectId      String
+  project        Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  title          String
+  description    String?
+  status         MilestoneStatus @default(PENDING)
+  dueDate        DateTime?
+  completedAt    DateTime?
+  approvedAt     DateTime?
   /// Shown on the client portal progress tracker.
-  clientVisible Boolean       @default(true)
-  position    Int             @default(0)
+  clientVisible  Boolean         @default(true)
+  position       Int             @default(0)
   /// Amount billable on completion (drives milestone invoicing).
-  billableAmount Decimal?     @db.Decimal(14, 2)
+  billableAmount Decimal?        @db.Decimal(14, 2)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -848,18 +868,18 @@ model Milestone {
 }
 
 model ProgressLog {
-  id         String   @id @default(cuid())
-  projectId  String
-  project    Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  authorId   String
-  author     User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  logDate    DateTime @db.Date
-  hoursSpent Decimal  @default(0) @db.Decimal(6, 2)
-  summary    String
-  blockers   String?
-  nextSteps  String?
-  clientVisible Boolean @default(false)
-  createdAt  DateTime @default(now())
+  id            String   @id @default(cuid())
+  projectId     String
+  project       Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  authorId      String
+  author        User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  logDate       DateTime @db.Date
+  hoursSpent    Decimal  @default(0) @db.Decimal(6, 2)
+  summary       String
+  blockers      String?
+  nextSteps     String?
+  clientVisible Boolean  @default(false)
+  createdAt     DateTime @default(now())
 
   @@unique([projectId, authorId, logDate])
   @@index([projectId, logDate])
@@ -867,16 +887,16 @@ model ProgressLog {
 }
 
 model Issue {
-  id          String      @id @default(cuid())
-  key         String      @unique
-  projectId   String
-  project     Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  title       String
-  description String?
-  status      IssueStatus @default(OPEN)
-  severity    Priority    @default(MEDIUM)
+  id               String      @id @default(cuid())
+  key              String      @unique
+  projectId        String
+  project          Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  title            String
+  description      String?
+  status           IssueStatus @default(OPEN)
+  severity         Priority    @default(MEDIUM)
   stepsToReproduce String?
-  environment String?
+  environment      String?
 
   reporterId String?
   reporter   User?   @relation("IssueReporter", fields: [reporterId], references: [id], onDelete: SetNull)
@@ -900,13 +920,13 @@ model Task {
   dueDate     DateTime?
   completedAt DateTime?
 
-  assigneeId String?
-  assignee   User?   @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  assigneeId  String?
+  assignee    User?   @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
   createdById String?
-  createdBy  User?   @relation("TaskCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdBy   User?   @relation("TaskCreator", fields: [createdById], references: [id], onDelete: SetNull)
 
-  projectId String?
-  project   Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId  String?
+  project    Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
   /// Cross-departmental tagging, e.g. "sales", "marketing", "dev".
   department String?
 
@@ -923,10 +943,10 @@ model Task {
 // ============================================================
 
 model Invoice {
-  id     String      @id @default(cuid())
-  kind   InvoiceKind @default(TAX_INVOICE)
+  id      String      @id @default(cuid())
+  kind    InvoiceKind @default(TAX_INVOICE)
   /// Gapless, FY-scoped, immutable once issued. e.g. XCC/26-27/0001
-  number String      @unique
+  number  String      @unique
   fyLabel String
   seq     Int
 
@@ -934,14 +954,14 @@ model Invoice {
   client   Client? @relation(fields: [clientId], references: [id], onDelete: SetNull)
 
   // ---- Snapshots: a tax invoice must not change when the client record does ----
-  clientName       String
-  clientLegalName  String?
-  clientGstin      String?
-  clientEmail      String?
-  clientPhone      String?
-  billingAddress   String?
-  placeOfSupply    String? // GST state code
-  companySnapshot  Json // legal name, GSTIN, address, bank details at issue time
+  clientName      String
+  clientLegalName String?
+  clientGstin     String?
+  clientEmail     String?
+  clientPhone     String?
+  billingAddress  String?
+  placeOfSupply   String? // GST state code
+  companySnapshot Json // legal name, GSTIN, address, bank details at issue time
 
   // ---- Money ----
   currency     Currency     @default(INR)
@@ -964,30 +984,30 @@ model Invoice {
   total         Decimal @default(0) @db.Decimal(14, 2)
 
   /// TDS the client deducts at source; expected receipt = total - tdsAmount.
-  tdsRate        Decimal @default(0) @db.Decimal(6, 3)
-  tdsAmount      Decimal @default(0) @db.Decimal(14, 2)
-  netReceivable  Decimal @default(0) @db.Decimal(14, 2)
+  tdsRate       Decimal @default(0) @db.Decimal(6, 3)
+  tdsAmount     Decimal @default(0) @db.Decimal(14, 2)
+  netReceivable Decimal @default(0) @db.Decimal(14, 2)
 
   amountPaid Decimal @default(0) @db.Decimal(14, 2)
   balanceDue Decimal @default(0) @db.Decimal(14, 2)
 
-  status    InvoiceStatus @default(DRAFT)
-  issueDate DateTime      @default(now())
-  dueDate   DateTime
-  notes     String?
-  terms     String?
+  status            InvoiceStatus @default(DRAFT)
+  issueDate         DateTime      @default(now())
+  dueDate           DateTime
+  notes             String?
+  terms             String?
   /// Client's purchase order reference, printed on the invoice.
-  poNumber  String?
+  poNumber          String?
   /// Free-text payment terms shown on the invoice, e.g. "Due on Receipt".
   paymentTermsLabel String?
 
   // ---- Linkage ----
   sowId          String?
-  sow            Sow?          @relation(fields: [sowId], references: [id], onDelete: SetNull)
+  sow            Sow?              @relation(fields: [sowId], references: [id], onDelete: SetNull)
   sowMilestoneId String?
-  sowMilestone   SowMilestone? @relation(fields: [sowMilestoneId], references: [id], onDelete: SetNull)
+  sowMilestone   SowMilestone?     @relation(fields: [sowMilestoneId], references: [id], onDelete: SetNull)
   projectId      String?
-  project        Project?      @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  project        Project?          @relation(fields: [projectId], references: [id], onDelete: SetNull)
   recurringId    String?
   recurring      RecurringInvoice? @relation(fields: [recurringId], references: [id], onDelete: SetNull)
 
@@ -1004,18 +1024,18 @@ model Invoice {
   convertedTo       Invoice[] @relation("ProformaConversions")
 
   // ---- Dispatch & payment ----
-  pdfKey       String?
-  pdfGeneratedAt DateTime?
+  pdfKey               String?
+  pdfGeneratedAt       DateTime?
   paymentLinkUrl       String?
   paymentLinkProvider  String?
   paymentLinkRef       String?
   paymentLinkExpiresAt DateTime?
 
-  sentAt   DateTime?
-  viewedAt DateTime?
-  paidAt   DateTime?
+  sentAt       DateTime?
+  viewedAt     DateTime?
+  paidAt       DateTime?
   /// Issued invoices are immutable; corrections go through a credit note.
-  isLocked Boolean   @default(false)
+  isLocked     Boolean   @default(false)
   cancelledAt  DateTime?
   cancelReason String?
 
@@ -1055,11 +1075,11 @@ model InvoiceItem {
 }
 
 model Payment {
-  id        String        @id @default(cuid())
+  id        String  @id @default(cuid())
   invoiceId String
-  invoice   Invoice       @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  invoice   Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
   clientId  String?
-  client    Client?       @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  client    Client? @relation(fields: [clientId], references: [id], onDelete: SetNull)
 
   amount   Decimal       @db.Decimal(14, 2)
   currency Currency      @default(INR)
@@ -1076,9 +1096,9 @@ model Payment {
   /// TDS deducted by the client on this receipt.
   tdsDeducted      Decimal @default(0) @db.Decimal(14, 2)
 
-  paidAt      DateTime?
+  paidAt       DateTime?
   recordedById String?
-  recordedBy   User?   @relation("PaymentRecorder", fields: [recordedById], references: [id], onDelete: SetNull)
+  recordedBy   User?     @relation("PaymentRecorder", fields: [recordedById], references: [id], onDelete: SetNull)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1094,21 +1114,21 @@ model RecurringInvoice {
   clientId String
   client   Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
 
-  title    String
-  amount   Decimal            @db.Decimal(14, 2)
-  currency Currency           @default(INR)
-  interval RecurrenceInterval @default(MONTHLY)
+  title      String
+  amount     Decimal            @db.Decimal(14, 2)
+  currency   Currency           @default(INR)
+  interval   RecurrenceInterval @default(MONTHLY)
   /// Day of month (1-28) the invoice is generated on.
-  dayOfMonth Int              @default(1)
-  startDate DateTime
-  endDate   DateTime?
-  nextRunAt DateTime
-  lastRunAt DateTime?
+  dayOfMonth Int                @default(1)
+  startDate  DateTime
+  endDate    DateTime?
+  nextRunAt  DateTime
+  lastRunAt  DateTime?
   /// When false, generated invoices wait in PENDING_APPROVAL instead of sending.
-  autoSend  Boolean  @default(false)
-  isActive  Boolean  @default(true)
-  sacCode   String?
-  notes     String?
+  autoSend   Boolean            @default(false)
+  isActive   Boolean            @default(true)
+  sacCode    String?
+  notes      String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1120,15 +1140,15 @@ model RecurringInvoice {
 }
 
 model Expense {
-  id       String          @id @default(cuid())
-  title    String
-  category ExpenseCategory @default(OTHER)
-  status   ExpenseStatus   @default(SUBMITTED)
-  amount   Decimal         @db.Decimal(14, 2)
-  currency Currency        @default(INR)
-  gstAmount Decimal        @default(0) @db.Decimal(14, 2)
+  id          String          @id @default(cuid())
+  title       String
+  category    ExpenseCategory @default(OTHER)
+  status      ExpenseStatus   @default(SUBMITTED)
+  amount      Decimal         @db.Decimal(14, 2)
+  currency    Currency        @default(INR)
+  gstAmount   Decimal         @default(0) @db.Decimal(14, 2)
   /// Input tax credit claimable on this expense.
-  itcEligible Boolean      @default(false)
+  itcEligible Boolean         @default(false)
   vendor      String?
   expenseDate DateTime
   notes       String?
@@ -1181,11 +1201,11 @@ model Credential {
   ownerId String?
   owner   User?   @relation(fields: [ownerId], references: [id], onDelete: SetNull)
 
-  rotatedAt  DateTime?
-  expiresAt  DateTime?
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
-  deletedAt  DateTime?
+  rotatedAt DateTime?
+  expiresAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
 
   accessLogs CredentialAccess[]
 
@@ -1216,16 +1236,16 @@ model CredentialAccess {
 // ============================================================
 
 model Brand {
-  id       String  @id @default(cuid())
-  name     String
-  clientId String?
-  client   Client? @relation(fields: [clientId], references: [id], onDelete: SetNull)
-  logoUrl  String?
-  primaryColor String? @default("#4F46E5")
+  id             String  @id @default(cuid())
+  name           String
+  clientId       String?
+  client         Client? @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  logoUrl        String?
+  primaryColor   String? @default("#4F46E5")
   secondaryColor String? @default("#0EA5E9")
-  industry String?
-  website  String?
-  notes    String?
+  industry       String?
+  website        String?
+  notes          String?
 
   ownerId String?
   owner   User?   @relation(fields: [ownerId], references: [id], onDelete: SetNull)
@@ -1239,12 +1259,12 @@ model Brand {
 }
 
 model Campaign {
-  id       String         @id @default(cuid())
-  name     String
-  brandId  String
-  brand    Brand          @relation(fields: [brandId], references: [id], onDelete: Cascade)
-  platform AdPlatform     @default(META)
-  status   CampaignStatus @default(DRAFT)
+  id        String         @id @default(cuid())
+  name      String
+  brandId   String
+  brand     Brand          @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  platform  AdPlatform     @default(META)
+  status    CampaignStatus @default(DRAFT)
   objective String?
 
   budget   Decimal  @default(0) @db.Decimal(14, 2)
@@ -1257,16 +1277,16 @@ model Campaign {
   conversions Int @default(0)
   leadsCount  Int @default(0)
 
-  startDate DateTime?
-  endDate   DateTime?
+  startDate    DateTime?
+  endDate      DateTime?
   /// Platform campaign id when synced via Ads API.
-  externalId String?
+  externalId   String?
   lastSyncedAt DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  leads     Lead[]
+  leads Lead[]
 
   @@index([brandId, status])
   @@index([platform, status])
@@ -1278,12 +1298,12 @@ model Campaign {
 
 /// Outbound email/WhatsApp with automatic retry and dead-lettering.
 model OutboundMessage {
-  id        String         @id @default(cuid())
-  channel   MessageChannel
-  status    MessageStatus  @default(QUEUED)
-  toAddress String
-  subject   String?
-  body      String?
+  id           String         @id @default(cuid())
+  channel      MessageChannel
+  status       MessageStatus  @default(QUEUED)
+  toAddress    String
+  subject      String?
+  body         String?
   templateName String?
   templateVars Json?
   attachments  Json?
@@ -1293,12 +1313,12 @@ model OutboundMessage {
   entity    String?
   entityId  String?
 
-  attempts    Int       @default(0)
-  maxAttempts Int       @default(5)
-  nextAttemptAt DateTime?
-  lastError   String?
+  attempts          Int       @default(0)
+  maxAttempts       Int       @default(5)
+  nextAttemptAt     DateTime?
+  lastError         String?
   providerMessageId String?
-  sentAt      DateTime?
+  sentAt            DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1310,31 +1330,31 @@ model OutboundMessage {
 
 /// Idempotency ledger for gateway webhooks — a replayed event is a no-op.
 model WebhookEvent {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
   provider    String // "razorpay" | "stripe" | "meta"
   eventId     String
   eventType   String
   payload     Json
   processedAt DateTime?
   error       String?
-  createdAt   DateTime @default(now())
+  createdAt   DateTime  @default(now())
 
   @@unique([provider, eventId])
   @@index([provider, eventType])
 }
 
 model Notification {
-  id      String           @id @default(cuid())
-  userId  String
-  user    User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  type    NotificationType
-  title   String
-  body    String?
-  linkUrl String?
-  isRead  Boolean          @default(false)
-  readAt  DateTime?
-  metadata Json?
-  createdAt DateTime       @default(now())
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      NotificationType
+  title     String
+  body      String?
+  linkUrl   String?
+  isRead    Boolean          @default(false)
+  readAt    DateTime?
+  metadata  Json?
+  createdAt DateTime         @default(now())
 
   @@index([userId, isRead, createdAt])
   @@index([createdAt])
@@ -1377,10 +1397,10 @@ enum LeaveStatus {
 }
 
 model LeaveRequest {
-  id     String    @id @default(cuid())
-  userId String
-  user   User      @relation("LeaveUser", fields: [userId], references: [id], onDelete: Cascade)
-  type   LeaveType
+  id      String      @id @default(cuid())
+  userId  String
+  user    User        @relation("LeaveUser", fields: [userId], references: [id], onDelete: Cascade)
+  type    LeaveType
   /// Both ends included.
   fromDay DateTime    @db.Date
   toDay   DateTime    @db.Date
@@ -1397,4 +1417,35 @@ model LeaveRequest {
 
   @@index([userId, fromDay])
   @@index([status, fromDay])
+}
+
+/// A module a Super Admin has switched off for one role in the admin panel.
+/// No row means the role keeps its default access.
+model RoleModuleAccess {
+  role      Role
+  module    String
+  enabled   Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+
+  @@id([role, module])
+}
+
+/// Hours a member of staff spent, logged per day.
+model TimesheetEntry {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  projectId   String?
+  project     Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  date        DateTime @db.Date
+  /// Hour of the day the work started, 0-23.
+  startHour   Int
+  /// Length in hours, in quarter-hour steps.
+  hours       Decimal  @db.Decimal(4, 2)
+  description String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([userId, date])
+  @@index([projectId])
 }

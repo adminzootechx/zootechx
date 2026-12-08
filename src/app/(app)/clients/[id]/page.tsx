@@ -4,7 +4,8 @@ import { notFound } from 'next/navigation';
 import { ArrowLeft, Building2, Mail, MapPin, Phone, Receipt } from 'lucide-react';
 import { prisma } from '@/lib/db';
 import { requirePagePermission } from '@/lib/session';
-import { can } from '@/lib/rbac';
+import { can, scopeFilter } from '@/lib/rbac';
+import type { Prisma } from '@prisma/client';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -21,16 +22,20 @@ export const metadata: Metadata = { title: 'Client' };
 export default async function ClientDetail({ params }: { params: Promise<{ id: string }> }) {
   const user = await requirePagePermission('client', 'read');
   const { id } = await params;
+  // Money and delivery are only loaded for roles that may open them.
+  const seeInvoices = can(user, 'invoice', 'read');
+  const seeProjects = can(user, 'project', 'read');
+  const seeSows = can(user, 'sow', 'read');
 
   const client = await prisma.client.findFirst({
     where: { id, deletedAt: null },
     include: {
       accountManager: { select: { name: true } },
       contacts: true,
-      projects: { orderBy: { updatedAt: 'desc' }, take: 10 },
-      sows: { orderBy: { createdAt: 'desc' }, take: 10 },
+      projects: { where: seeProjects ? {} : { id: '__none__' }, orderBy: { updatedAt: 'desc' }, take: 10 },
+      sows: { where: seeSows ? (scopeFilter(user, 'sow') as Prisma.SowWhereInput) : { id: '__none__' }, orderBy: { createdAt: 'desc' }, take: 10 },
       invoices: {
-        where: { kind: 'TAX_INVOICE' },
+        where: { kind: 'TAX_INVOICE', ...(seeInvoices ? {} : { id: '__none__' }) },
         orderBy: { issueDate: 'desc' },
         take: 12,
         select: {
@@ -38,7 +43,6 @@ export default async function ClientDetail({ params }: { params: Promise<{ id: s
           currency: true, status: true, issueDate: true, dueDate: true, sentAt: true,
         },
       },
-      portalUsers: { select: { id: true, name: true, email: true, lastLoginAt: true } },
     },
   });
 
@@ -101,6 +105,7 @@ export default async function ClientDetail({ params }: { params: Promise<{ id: s
 
       <div className="grid gap-5 lg:grid-cols-3">
         <div className="space-y-5 lg:col-span-2">
+          {seeInvoices && (
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="text-base">Invoices</CardTitle>
@@ -133,7 +138,9 @@ export default async function ClientDetail({ params }: { params: Promise<{ id: s
               )}
             </CardContent>
           </Card>
+          )}
 
+          {seeProjects && (
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="text-base">Projects</CardTitle>
@@ -160,6 +167,7 @@ export default async function ClientDetail({ params }: { params: Promise<{ id: s
               )}
             </CardContent>
           </Card>
+          )}
 
           {client.sows.length > 0 && (
             <Card>
@@ -215,6 +223,7 @@ export default async function ClientDetail({ params }: { params: Promise<{ id: s
             </CardContent>
           </Card>
 
+          {seeInvoices && (
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="text-base">Outstanding</CardTitle>
@@ -228,24 +237,6 @@ export default async function ClientDetail({ params }: { params: Promise<{ id: s
               </p>
             </CardContent>
           </Card>
-
-          {client.portalUsers.length > 0 && (
-            <Card>
-              <CardHeader className="pb-3">
-                <CardTitle className="text-base">Portal access</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2 pt-0">
-                {client.portalUsers.map((u) => (
-                  <div key={u.id} className="text-sm">
-                    <p className="font-medium">{u.name}</p>
-                    <p className="truncate text-xs text-muted-foreground">
-                      {u.email} ·{' '}
-                      {u.lastLoginAt ? `last in ${formatDate(u.lastLoginAt)}` : 'never signed in'}
-                    </p>
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
           )}
 
           {client.notes && (

@@ -3,7 +3,7 @@ import { requestContext, requirePermission, AuthorizationError } from '@/lib/ses
 import type { Action, Resource } from '@/lib/rbac';
 
 /** Portal accounts are not employees, whatever they have been granted. */
-export const staffOnly = { not: 'CLIENT' } satisfies Prisma.EnumRoleFilter;
+export const staffOnly = { notIn: ['CLIENT', 'SUB_ADMIN'] } satisfies Prisma.EnumRoleFilter;
 
 export async function requireContextUser(resource: Resource, action: Action) {
   const user = await requirePermission(resource, action);

@@ -1,130 +1,74 @@
-import type { Prisma } from '@prisma/client';
 import type { Metadata } from 'next';
-import { ListChecks } from 'lucide-react';
 import { prisma } from '@/lib/db';
 import { requirePagePermission } from '@/lib/session';
-import { matches, searchTerm } from '@/lib/search';
-import { SearchBox } from '@/components/ui/search-box';
-import { scopeFilter, can } from '@/lib/rbac';
+import { can } from '@/lib/rbac';
 import { PageHeader } from '@/components/layout/app-shell';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { StatusBadge } from '@/components/ui/status-badge';
-import { EmptyState } from '@/components/ui/empty-state';
-import { relativeTime } from '@/lib/utils';
-import { TaskStatusControl } from './task-status';
+import { dateToDay, todayInIndia } from '@/lib/todo';
+import { eligibleAssignees } from '@/lib/todo-server';
+import { TodoList } from '../todo/[team]/todo-list';
+import type { TodoItem } from '../todo/[team]/types';
 
-export const metadata: Metadata = { title: 'Tasks' };
+export const metadata: Metadata = { title: 'To-do' };
 
-const COLUMNS = [
-  { status: 'TODO', label: 'To do' },
-  { status: 'IN_PROGRESS', label: 'In progress' },
-  { status: 'BLOCKED', label: 'Blocked' },
-  { status: 'REVIEW', label: 'Review' },
-  { status: 'DONE', label: 'Done' },
-] as const;
-
-export default async function TasksPage({
+/**
+ * The one to-do list. It took the place of the Sales and Software to-do lists
+ * and of My tasks, so it shows every task on your list, project tasks included.
+ * The Super Admin sees everyone's and can filter by person.
+ */
+export default async function TodoPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string }>;
+  searchParams: Promise<{ q?: string; person?: string }>;
 }) {
   const user = await requirePagePermission('task', 'read');
-  const q = searchTerm((await searchParams).q);
+  const sp = await searchParams;
+
+  const canManage = can(user, 'task', 'assign');
+  const people = canManage ? await eligibleAssignees('general') : [];
+  // Honoured only for someone allowed to look across the team, and only for a
+  // person actually on this list — never a way to read someone else's.
+  const person = canManage && sp.person && people.some((p) => p.id === sp.person)
+    ? sp.person
+    : undefined;
+  const q = sp.q?.trim();
 
   const tasks = await prisma.task.findMany({
     where: {
-      AND: [
-        { status: { not: 'CANCELLED' } },
-        scopeFilter(user, 'task') as Prisma.TaskWhereInput,
-        q ? { OR: [{ title: matches(q) }, { description: matches(q) }, { project: { name: matches(q) } }] } : {},
-      ],
+      status: { not: 'CANCELLED' },
+      ...(canManage ? (person ? { assigneeId: person } : {}) : { assigneeId: user.id }),
+      ...(q ? { title: { contains: q, mode: 'insensitive' } } : {}),
     },
-    orderBy: [{ priority: 'desc' }, { dueDate: 'asc' }],
-    include: {
-      assignee: { select: { name: true } },
-      project: { select: { id: true, name: true } },
+    orderBy: [{ dueDate: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }],
+    take: 1000,
+    select: {
+      id: true, title: true, status: true, dueDate: true, assigneeId: true, createdById: true,
+      assignee: { select: { id: true, name: true } },
+      createdBy: { select: { name: true } },
     },
-    take: 200,
   });
 
-  const canUpdate = can(user, 'task', 'update');
+  const items: TodoItem[] = tasks.map((t) => ({
+    id: t.id,
+    title: t.title,
+    day: t.dueDate ? dateToDay(t.dueDate) : null,
+    done: t.status === 'DONE',
+    assignee: t.assignee,
+    addedBy: t.createdById && t.createdById !== t.assigneeId ? t.createdBy?.name ?? null : null,
+    // A hint for the page only; every action re-decides this on the server.
+    canRewrite: canManage || t.createdById === user.id,
+  }));
 
   return (
     <>
-      <PageHeader
-        title="Tasks"
+      <PageHeader title="To-do" />
+      <TodoList
+        team="general"
+        label="To-do"
+        items={items}
+        people={people}
+        meId={user.id}
+        today={todayInIndia()}
       />
-
-      <div className="mb-4">
-        <SearchBox placeholder="Search tasks…" />
-      </div>
-
-      {tasks.length === 0 ? (
-        <Card>
-          <EmptyState
-            icon={ListChecks}
-            title={q ? 'Nothing matches' : 'No tasks'}
-            description={q ? 'Try a different search.' : 'Nothing is assigned right now.'}
-          />
-        </Card>
-      ) : (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
-          {COLUMNS.map((col) => {
-            const items = tasks.filter((t) => t.status === col.status);
-            return (
-              <Card key={col.status} className="flex flex-col">
-                <CardHeader className="flex-row items-center justify-between space-y-0 pb-3">
-                  <CardTitle className="text-sm">{col.label}</CardTitle>
-                  <span className="rounded-full bg-muted px-2 py-0.5 text-xs tabular">
-                    {items.length}
-                  </span>
-                </CardHeader>
-                <CardContent className="flex-1 space-y-2 pt-0">
-                  {items.length === 0 ? (
-                    <p className="py-4 text-center text-xs text-muted-foreground">Empty</p>
-                  ) : (
-                    items.map((task) => {
-                      const overdue =
-                        task.dueDate && task.dueDate < new Date() && task.status !== 'DONE';
-                      return (
-                        <div key={task.id} className="rounded-lg border p-2.5">
-                          <p className="mb-1 text-sm font-medium leading-snug">{task.title}</p>
-                          <div className="mb-2 flex flex-wrap items-center gap-1.5">
-                            <StatusBadge status={task.priority} />
-                            {task.department && (
-                              <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
-                                {task.department}
-                              </span>
-                            )}
-                          </div>
-                          <p className="truncate text-xs text-muted-foreground">
-                            {task.assignee?.name ?? 'Unassigned'}
-                            {task.project ? ` · ${task.project.name}` : ''}
-                          </p>
-                          {task.dueDate && (
-                            <p
-                              className={`mt-0.5 text-xs ${
-                                overdue ? 'font-medium text-destructive' : 'text-muted-foreground'
-                              }`}
-                            >
-                              {relativeTime(task.dueDate)}
-                            </p>
-                          )}
-                          {canUpdate && (
-                            <div className="mt-2">
-                              <TaskStatusControl id={task.id} status={task.status} />
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })
-                  )}
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
-      )}
     </>
   );
 }

@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import { forbidden } from 'next/navigation';
 import { prisma } from '@/lib/db';
 import { requirePagePermission } from '@/lib/session';
 import { can } from '@/lib/rbac';
@@ -30,7 +29,6 @@ export default async function LeavePage({
   searchParams: Promise<{ page?: string }>;
 }) {
   const user = await requirePagePermission('leave', 'read');
-  if (user.role === 'CLIENT') forbidden();
 
   const approves = can(user, 'leave', 'approve');
   const { skip, take, page } = paginate((await searchParams).page);
@@ -62,7 +60,8 @@ export default async function LeavePage({
     <>
       <PageHeader
         title="Leave"
-        action={<ApplyLeave today={todayInIndia()} />}
+        // Admins decide leave; they do not apply for it.
+        action={user.role === 'SUPER_ADMIN' ? undefined : <ApplyLeave today={todayInIndia()} />}
       />
 
       {approves && (

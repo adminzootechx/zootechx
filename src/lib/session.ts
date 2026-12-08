@@ -7,6 +7,7 @@ import { prisma } from './db';
 import { passwordVersion } from './password-version';
 import { type Action, type Actor, type Resource, can, hasRecordGrant } from './rbac';
 import { INVALIDATE_SESSION_URL } from './auth-routes';
+import { disabledResources } from './modules-server';
 
 /**
  * Server-side session helpers.
@@ -59,8 +60,13 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   });
 
   if (!user || user.deletedAt || user.status === 'SUSPENDED') return null;
+  // Retired roles: Sub Admin, and Client with the portal gone.
+  if (user.role === 'SUB_ADMIN' || user.role === 'CLIENT') return null;
   // Issued before the last password change (or before this check existed).
   if (session.user.pwv !== passwordVersion(user.passwordHash)) return null;
+
+  // Modules a Super Admin has switched off for this role.
+  const disabled = user.role === 'SUPER_ADMIN' ? [] : await disabledResources(user.role);
 
   return {
     id: user.id,
@@ -72,6 +78,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     grants: user.grants.map((g) =>
       g.resourceId ? `${g.resource}:${g.action}:${g.resourceId}` : `${g.resource}:${g.action}`
     ),
+    disabled,
   };
 });
 

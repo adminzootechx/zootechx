@@ -1,13 +1,15 @@
 'use server';
 
+import { randomBytes } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import type { Role } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { audit } from '@/lib/audit';
 import { hashPassword } from '@/lib/auth';
 import { notify } from '@/lib/notifications';
+import { queueEmail, deliverMessage } from '@/lib/jobs/outbound';
 import { requestContext, requirePermission } from '@/lib/session';
-import { assignableRoles } from '@/lib/rbac';
+import { assignableRoles, canManageAccount } from '@/lib/rbac';
 import { userSchema, updateTeamMemberSchema } from '@/lib/validators';
 import type { ActionResult } from './billing';
 
@@ -39,7 +41,7 @@ function fail<T = unknown>(err: unknown): ActionResult<T> {
 
 export async function createTeamMemberAction(
   raw: unknown
-): Promise<ActionResult<{ id: string; name: string; email: string; role: Role }>> {
+): Promise<ActionResult<{ id: string; name: string; email: string; role: Role; password: string; emailed: boolean }>> {
   try {
     const parsed = userSchema.safeParse(raw);
     if (!parsed.success) {
@@ -77,29 +79,16 @@ export async function createTeamMemberAction(
       };
     }
 
-    if (d.clientId) {
-      const client = await prisma.client.findFirst({
-        where: { id: d.clientId, deletedAt: null },
-        select: { id: true },
-      });
-      if (!client) {
-        return {
-          ok: false,
-          error: 'Check the highlighted fields.',
-          fieldErrors: { clientId: ['That client no longer exists.'] },
-        };
-      }
-    }
+    // Generated here and emailed to the new member, so it never has to be
+    // passed on by hand. The admin also sees it once, in case the email fails.
+    const password = generatePassword();
 
     const fields = {
       name: d.name.trim(),
       phone: d.phone?.trim() || null,
       role: d.role,
-      department: d.department?.trim() || null,
-      // Only a portal account is bound to a client; a stray clientId on a
-      // staff account would scope their whole view to that one company.
-      clientId: d.role === 'CLIENT' ? d.clientId! : null,
-      passwordHash: await hashPassword(d.password),
+      clientId: null,
+      passwordHash: await hashPassword(password),
       status: d.status,
     };
 
@@ -146,10 +135,64 @@ export async function createTeamMemberAction(
       roles: ['SUPER_ADMIN'],
     });
 
+    const emailed = await emailStartingPassword(created, password);
+
     revalidatePath('/team');
-    return { ok: true, data: created };
+    return { ok: true, data: { ...created, password, emailed } };
   } catch (err) {
     return fail(err);
+  }
+}
+
+/** 12 characters from an alphabet without look-alikes (0/O, 1/l/I). */
+function generatePassword(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+  return Array.from(randomBytes(12), (b) => chars[b % chars.length]).join('');
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+/**
+ * Emails a new member their sign-in details. Once sent, the stored copy of the
+ * message has the password removed, so it does not sit in the database.
+ * Returns whether the email went out.
+ */
+async function emailStartingPassword(
+  user: { id: string; name: string; email: string },
+  password: string
+): Promise<boolean> {
+  try {
+    const base = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000';
+    const message = await queueEmail({
+      to: user.email,
+      subject: 'Your ZootechX account',
+      html: `
+        <p>Hi ${escapeHtml(user.name.split(' ')[0])},</p>
+        <p>An account has been made for you on ZootechX.</p>
+        <p>Email: <strong>${escapeHtml(user.email)}</strong><br>
+        Password: <strong style="font-family:monospace">${escapeHtml(password)}</strong></p>
+        <p><a href="${base}/login">Sign in</a>, then change your password from your account page.</p>`,
+      entity: 'user',
+      entityId: user.id,
+    });
+    const sent = await deliverMessage(message.id);
+    const after = await prisma.outboundMessage.findUnique({
+      where: { id: message.id }, select: { status: true },
+    });
+    if (after?.status === 'SENT') {
+      await prisma.outboundMessage.update({
+        where: { id: message.id },
+        data: { body: '<p>Sign-in details sent. The password has been removed from this copy.</p>' },
+      });
+      return true;
+    }
+    return sent;
+  } catch {
+    return false;
   }
 }
 
@@ -178,7 +221,7 @@ export async function setTeamMemberStatusAction(
     });
     if (!target) return { ok: false, error: 'That account no longer exists.' };
 
-    if (!assignableRoles(actor.role).includes(target.role)) {
+    if (!canManageAccount(actor.role, target.role)) {
       return { ok: false, error: `Your role (${actor.role}) cannot change a ${target.role} account.` };
     }
 
@@ -253,12 +296,8 @@ export async function updateTeamMemberAction(
     });
     if (!target) return { ok: false, error: 'That account no longer exists.' };
 
-    if (target.role === 'CLIENT') {
-      return { ok: false, error: 'Client portal accounts are tied to a company and cannot be edited here.' };
-    }
-
     const allowed = assignableRoles(actor.role);
-    if (!allowed.includes(target.role)) {
+    if (!canManageAccount(actor.role, target.role)) {
       return { ok: false, error: `Your role cannot change a ${target.role} account.` };
     }
     if (!allowed.includes(d.role)) {
@@ -290,6 +329,8 @@ export async function updateTeamMemberAction(
         phone: d.phone?.trim() || null,
         department: d.department?.trim() || null,
         role: d.role,
+        // Moving a retired client login onto a staff role drops its company link.
+        clientId: null,
         // Elevated access granted under the old role should not outlive it.
         ...(roleChanged ? { sudoUntil: null } : {}),
       },
@@ -341,7 +382,7 @@ export async function removeTeamMemberAction(
     });
     if (!target) return { ok: false, error: 'That account no longer exists.' };
 
-    if (!assignableRoles(actor.role).includes(target.role)) {
+    if (!canManageAccount(actor.role, target.role)) {
       return { ok: false, error: `Your role cannot remove a ${target.role} account.` };
     }
 

@@ -25,16 +25,18 @@ import type { Role } from '@prisma/client';
 export function Sidebar({
   role,
   grants,
+  disabled,
   onNavigate,
 }: {
   role: Role;
   grants: string[];
+  disabled?: string[];
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
-  const actor = { role, grants };
+  const actor = { role, grants, disabled };
 
   const onPage = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
 

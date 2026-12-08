@@ -24,7 +24,7 @@ export default async function VaultPage({
 
   // Secret material is deliberately excluded from this query — it only ever
   // leaves the database through revealSecretAction, one record at a time.
-  const credentials = await prisma.credential.findMany({
+  const all = await prisma.credential.findMany({
     where: {
       deletedAt: null,
       // The labels around a secret, never the secret: that column is
@@ -43,6 +43,9 @@ export default async function VaultPage({
       expiresAt: true,
     },
   });
+
+  // Everyone but an admin sees only the secrets they have been given.
+  const credentials = all.filter((c) => canRevealCredential(user, c.id));
 
   // Only whoever manages access needs the staff list and the grants.
   const canManage = can(user, 'credential', 'assign');
@@ -80,8 +83,8 @@ export default async function VaultPage({
         <Card>
           <EmptyState
             icon={KeyRound}
-            title={q ? 'Nothing matches' : 'Vault is empty'}
-            description={q ? 'Try a different search.' : undefined}
+            title={q ? 'Nothing matches' : canCreate ? 'Vault is empty' : 'No secrets shared with you'}
+            description={q ? 'Try a different search.' : canCreate ? undefined : 'Ask a Super Admin for access to the logins you need.'}
             action={!q && canCreate ? <NewCredentialDialog /> : undefined}
           />
         </Card>

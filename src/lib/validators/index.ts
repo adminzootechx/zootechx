@@ -83,7 +83,8 @@ export const leadBaseSchema = z.object({
   phone: z.string().max(24).optional(),
   source: z.enum(['WEBSITE', 'REFERRAL', 'META_ADS', 'GOOGLE_ADS', 'LINKEDIN', 'COLD_OUTREACH', 'EVENT', 'WHATSAPP', 'OTHER']).default('OTHER'),
   sourceDetail: z.string().max(160).optional(),
-  status: z.enum(['NEW', 'CONTACTED', 'QUALIFIED', 'PROPOSAL_SENT', 'NEGOTIATION', 'WON', 'LOST', 'DORMANT']).default('NEW'),
+  // Won is set by converting a lead, never chosen; the other old stages were retired.
+  status: z.enum(['NEW', 'CONTACTED', 'NEGOTIATION']).default('NEW'),
   estimatedValue: z.string().optional(),
   currency: z.enum(['INR', 'USD']).default('INR'),
   requirement: z.string().max(2000).optional(),
@@ -343,32 +344,19 @@ export const userSchema = z.object({
   name: z.string({ required_error: 'Give their full name' }).min(2, 'Give their full name').max(120),
   email: z.string({ required_error: 'An email address is required' }).email('That is not a valid email address'),
   phone: z.string().max(24).optional(),
-  role: z.enum(['SUPER_ADMIN', 'SUB_ADMIN', 'SALES', 'DEVELOPER', 'MARKETING', 'CLIENT']),
-  department: z.string().max(60).optional(),
-  clientId: z.string().optional(),
-  // 8, matching the bootstrap account.
-  password: z
-    .string({ required_error: 'Set a starting password' })
-    .min(8, 'At least 8 characters'),
+  // Sub Admin and Client are retired: nobody can be given them.
+  role: z.enum(['SUPER_ADMIN', 'SALES', 'DEVELOPER', 'MARKETING', 'ACCOUNTS']),
   status: z.enum(['ACTIVE', 'INVITED', 'SUSPENDED']).default('ACTIVE'),
-}).refine((v) => v.role !== 'CLIENT' || Boolean(v.clientId), {
-  // A portal account with no company would see either nothing or everything,
-  // depending on which query forgot to scope. Neither is acceptable.
-  message: 'A client portal account must be tied to a client',
-  path: ['clientId'],
 });
 
 /**
- * Editing a staff member. No CLIENT: a portal account is bound to one company,
- * and turning staff into one (or back) through a role dropdown would either
- * leave it unscoped or strand the company link. Email and password are left
- * out too — the email is the sign-in identity, and a password is set by its
- * owner.
+ * Editing a staff member. Email and password are left out — the email is the
+ * sign-in identity, and a password has its own screen.
  */
 export const updateTeamMemberSchema = z.object({
   name: z.string({ required_error: 'Give their full name' }).min(2, 'Give their full name').max(120),
   phone: z.string().max(24).optional(),
-  role: z.enum(['SUPER_ADMIN', 'SUB_ADMIN', 'SALES', 'DEVELOPER', 'MARKETING']),
+  role: z.enum(['SUPER_ADMIN', 'SALES', 'DEVELOPER', 'MARKETING', 'ACCOUNTS']),
   department: z.string().max(60).optional(),
 });
 

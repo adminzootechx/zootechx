@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
-import { Input, Textarea } from '@/components/ui/input';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
@@ -63,8 +63,6 @@ export function NewProjectDialog({
     priority: 'MEDIUM',
     startDate: '',
     targetEndDate: '',
-    budgetHours: '',
-    description: '',
   });
 
   const set = (key: keyof typeof form) => (value: string) => {
@@ -116,8 +114,6 @@ export function NewProjectDialog({
         status: 'PLANNING',
         startDate: form.startDate || undefined,
         targetEndDate: form.targetEndDate || undefined,
-        budgetHours: form.budgetHours || undefined,
-        description: form.description || undefined,
       });
 
       if (!res.ok) {
@@ -262,24 +258,6 @@ export function NewProjectDialog({
               </div>
             </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="p-hours">Budget hours</Label>
-              <Input
-                id="p-hours" value={form.budgetHours} inputMode="decimal"
-                onChange={(e) => set('budgetHours')(e.target.value)}
-                className="tabular"
-                placeholder="Optional"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="p-desc">Description</Label>
-              <Textarea
-                id="p-desc" value={form.description}
-                onChange={(e) => set('description')(e.target.value)}
-                placeholder="What the team needs to know before they start"
-              />
-            </div>
           </div>
 
           <DialogFooter>

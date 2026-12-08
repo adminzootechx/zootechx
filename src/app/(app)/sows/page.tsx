@@ -13,6 +13,7 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { Badge } from '@/components/ui/badge';
 import { Pagination } from '@/components/ui/pagination';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Button } from '@/components/ui/button';
@@ -127,6 +128,8 @@ export default async function SowsPage({
                       </TableCell>
                       <TableCell data-label="Status">
                         <StatusBadge status={sow.status} />
+                        {sow.reviewStatus === 'PENDING' && <Badge variant="warning" className="ml-1">To review</Badge>}
+                        {sow.reviewStatus === 'REJECTED' && <Badge variant="destructive" className="ml-1">Rejected</Badge>}
                       </TableCell>
                     </ClickableRow>
                   ))}

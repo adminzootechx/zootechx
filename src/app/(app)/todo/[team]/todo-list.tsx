@@ -109,7 +109,7 @@ export function TodoList({
             <Button onClick={() => setAdding(true)}><Plus />Add a to-do</Button>
           ) : undefined}
         />
-      ) : team === 'software' ? (
+      ) : team === 'general' ? (
         <TodoTable
           items={[...open, ...done]} today={today} openCount={open.length}
           onToggle={toggle} onOpen={setOpenItem}
@@ -155,7 +155,7 @@ export function TodoList({
   );
 }
 
-/** The software list as a table: task, who, by when, and where it stands. */
+/** The combined list as a table: task, who, by when, and where it stands. */
 function TodoTable({
   items, today, openCount, onToggle, onOpen,
 }: {

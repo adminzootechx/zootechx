@@ -55,7 +55,7 @@ export interface QuickInvoiceInput {
 export interface QuickInvoiceActor {
   id: string;
   email: string;
-  role: 'SUPER_ADMIN' | 'SUB_ADMIN' | 'SALES' | 'DEVELOPER' | 'MARKETING' | 'CLIENT';
+  role: import('@prisma/client').Role;
   ip?: string | null;
   userAgent?: string | null;
 }

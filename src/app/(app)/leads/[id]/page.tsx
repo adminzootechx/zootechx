@@ -31,7 +31,7 @@ export default async function LeadDetail({ params }: { params: Promise<{ id: str
       followUps: { orderBy: { dueAt: 'desc' }, include: { assignee: { select: { name: true } } } },
       activities: {
         orderBy: { createdAt: 'desc' },
-        take: 20,
+        take: 60,
         include: { actor: { select: { name: true } } },
       },
     },
@@ -39,11 +39,14 @@ export default async function LeadDetail({ params }: { params: Promise<{ id: str
 
   if (!lead) notFound();
 
+  const notes = lead.activities.filter((a) => a.type === 'note');
+  const log = lead.activities.filter((a) => a.type !== 'note').slice(0, 20);
+
   const canComment = can(user, 'lead', 'comment');
 
   const owners = can(user, 'lead', 'assign')
     ? await prisma.user.findMany({
-        where: { role: { in: ['SALES', 'SUB_ADMIN', 'SUPER_ADMIN'] }, status: 'ACTIVE' },
+        where: { role: { in: ['SALES', 'SUPER_ADMIN'] }, status: 'ACTIVE' },
         select: { id: true, name: true },
         orderBy: { name: 'asc' },
       })
@@ -127,34 +130,51 @@ export default async function LeadDetail({ params }: { params: Promise<{ id: str
             </CardContent>
           </Card>
 
+          {/* Notes people wrote, kept apart from the log of what changed. */}
           <Card>
             <CardHeader className="pb-3">
-              <CardTitle className="text-base">Notes &amp; activity</CardTitle>
+              <CardTitle className="text-base">Notes</CardTitle>
             </CardHeader>
             <CardContent className="pt-0">
               {canComment && <NoteComposer leadId={lead.id} />}
 
-              {lead.activities.length === 0 ? (
+              {notes.length === 0 ? (
                 <p className="py-6 text-center text-sm text-muted-foreground">
-                  {canComment ? 'Nothing here yet — add the first note.' : 'No activity yet.'}
+                  {canComment ? 'No notes yet — add the first one.' : 'No notes yet.'}
                 </p>
               ) : (
                 <ul className="space-y-3">
-                  {lead.activities.map((a) => (
+                  {notes.map((a) => (
                     <li key={a.id} className="flex gap-3 text-sm">
-                      <span
-                        className={
-                          a.type === 'note'
-                            ? 'mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary'
-                            : 'mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-muted-foreground/40'
-                        }
-                      />
+                      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
                       <div className="min-w-0 flex-1">
-                        {a.type === 'note' ? (
-                          <NoteBody text={a.body} />
-                        ) : (
-                          <p className="text-muted-foreground">{a.body}</p>
-                        )}
+                        <NoteBody text={a.body} />
+                        <p className="text-xs text-muted-foreground">
+                          {a.actor?.name ? `${a.actor.name} · ` : ''}
+                          {formatDateTime(a.createdAt)}
+                        </p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base">Activity log</CardTitle>
+            </CardHeader>
+            <CardContent className="pt-0">
+              {log.length === 0 ? (
+                <p className="py-6 text-center text-sm text-muted-foreground">No activity yet.</p>
+              ) : (
+                <ul className="space-y-3">
+                  {log.map((a) => (
+                    <li key={a.id} className="flex gap-3 text-sm">
+                      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-muted-foreground/40" />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-muted-foreground">{a.body}</p>
                         <p className="text-xs text-muted-foreground">
                           {a.actor?.name ? `${a.actor.name} · ` : ''}
                           {formatDateTime(a.createdAt)}

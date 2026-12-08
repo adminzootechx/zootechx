@@ -16,7 +16,7 @@ export const RESOURCES = [
   'dashboard', 'lead', 'client', 'followup', 'sow', 'project',
   'milestone', 'progresslog', 'issue', 'task', 'invoice', 'payment', 'expense',
   'credential', 'brand', 'campaign', 'user', 'audit', 'settings',
-  'portal', 'notification', 'report', 'attendance', 'leave',
+  'portal', 'notification', 'report', 'attendance', 'leave', 'timesheet',
 ] as const;
 
 export type Resource = (typeof RESOURCES)[number];
@@ -36,26 +36,8 @@ const ALL: Permission[] = ['*'];
 export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   SUPER_ADMIN: ALL,
 
-  SUB_ADMIN: [
-    'dashboard:read', 'report:read',
-    'lead:read', 'lead:create', 'lead:update', 'lead:delete', 'lead:assign', 'lead:comment',
-    'client:read', 'client:create', 'client:update', 'client:delete',
-    'followup:read', 'followup:create', 'followup:update', 'followup:delete', 'followup:assign',
-    'sow:read', 'sow:create', 'sow:update', 'sow:send', 'sow:approve',
-    'project:read', 'project:create', 'project:update',
-    'milestone:read', 'milestone:create', 'milestone:update', 'milestone:approve',
-    'progresslog:read', 'issue:read', 'issue:update', 'issue:assign',
-    'task:read', 'task:create', 'task:update', 'task:delete', 'task:assign',
-    'invoice:read', 'invoice:create', 'invoice:update', 'invoice:send', 'invoice:approve',
-    'payment:read', 'payment:create', 'payment:update',
-    'expense:read', 'expense:create', 'expense:update', 'expense:approve',
-    'credential:read', 'credential:reveal',
-    'brand:read', 'campaign:read',
-    'attendance:read', 'attendance:create', 'attendance:update',
-    'leave:read', 'leave:create', 'leave:approve',
-    'user:read', 'user:create', 'user:update', 'user:delete',
-    'notification:read', 'notification:update',
-  ],
+  /** Retired role. Accounts that held it were deactivated; it grants nothing. */
+  SUB_ADMIN: [],
 
   SALES: [
     // Their own attendance and leave only.
@@ -64,11 +46,13 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     'lead:read', 'lead:create', 'lead:update', 'lead:delete', 'lead:comment',
     'client:read', 'client:create', 'client:update',
     'followup:read', 'followup:create', 'followup:update',
-    'sow:read', 'sow:create', 'sow:update', 'sow:send',
-    'invoice:read', 'invoice:create', 'invoice:send',
-    'payment:read',
+    // Writes a scope of work for the admin to review; only the admin edits,
+    // accepts, rejects or sends one.
+    'sow:read', 'sow:create',
+    // Invoices and projects belong to admins (and Accounts, for invoices).
     'task:read', 'task:create', 'task:update', 'task:delete',
-    'project:read',
+    'credential:read',
+    'timesheet:read', 'timesheet:create', 'timesheet:update', 'timesheet:delete',
     'notification:read', 'notification:update',
   ],
 
@@ -81,10 +65,12 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     'progresslog:read', 'progresslog:create', 'progresslog:update',
     'issue:read', 'issue:create', 'issue:update',
     'task:read', 'task:create', 'task:update', 'task:delete',
-    'sow:read',
+    // Writes scopes of work for the admin to review.
+    'sow:read', 'sow:create',
     // Names only. Seeing a secret takes a per-record grant from a Super Admin.
     'credential:read',
     'client:read',
+    'timesheet:read', 'timesheet:create', 'timesheet:update', 'timesheet:delete',
     'notification:read', 'notification:update',
   ],
 
@@ -98,25 +84,32 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     'client:read',
     'task:read', 'task:create', 'task:update', 'task:delete',
     'credential:read',
+    'timesheet:read', 'timesheet:create', 'timesheet:update', 'timesheet:delete',
     'notification:read', 'notification:update',
   ],
 
-  CLIENT: [
-    'portal:read',
-    'project:read',
-    'milestone:read',
-    'sow:read', 'sow:approve',
-    'invoice:read',
-    'payment:read',
+  /** Invoices only, plus the personal pages every member of staff has. */
+  ACCOUNTS: [
+    'attendance:read', 'attendance:create', 'leave:read', 'leave:create',
+    'invoice:read', 'invoice:create', 'invoice:update', 'invoice:send', 'invoice:approve',
+    'payment:read', 'payment:create', 'payment:update',
+    // Picking who an invoice is for.
+    'client:read',
+    'task:read', 'task:create', 'task:update', 'task:delete',
+    'credential:read',
+    'timesheet:read', 'timesheet:create', 'timesheet:update', 'timesheet:delete',
+    'notification:read', 'notification:update',
   ],
+
+  /** The client portal was removed. Client accounts were deactivated. */
+  CLIENT: [],
 };
 
 /**
  * Which roles a given role may hand out when creating an account.
  *
- * A Sub admin must not be able to mint a Super admin. The Team page already
- * hides Super admin accounts from them — letting them create one would hand
- * back, in one form submission, exactly the access that hiding was protecting.
+ * Only a Super Admin manages the team. Sub Admin and Client are retired roles:
+ * nobody can be given them any more.
  *
  * Lives here rather than beside the action because a 'use server' module may
  * only export async functions, and the Team page needs this synchronously to
@@ -124,13 +117,22 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
  */
 export function assignableRoles(actorRole: Role): Role[] {
   if (actorRole === 'SUPER_ADMIN') {
-    return ['SUPER_ADMIN', 'SUB_ADMIN', 'SALES', 'DEVELOPER', 'MARKETING', 'CLIENT'];
-  }
-  if (actorRole === 'SUB_ADMIN') {
-    return ['SALES', 'DEVELOPER', 'MARKETING', 'CLIENT'];
+    return ['SUPER_ADMIN', 'SALES', 'DEVELOPER', 'MARKETING', 'ACCOUNTS'];
   }
   return [];
 }
+
+/**
+ * May this role edit, suspend or remove an account holding `target`?
+ * The Super Admin also manages accounts left on a retired role.
+ */
+export function canManageAccount(actorRole: Role, target: Role): boolean {
+  if (actorRole === 'SUPER_ADMIN') return true;
+  return assignableRoles(actorRole).includes(target);
+}
+
+/** Roles that can still be held by an active account. */
+export const ACTIVE_ROLES: Role[] = ['SUPER_ADMIN', 'SALES', 'DEVELOPER', 'MARKETING', 'ACCOUNTS'];
 
 /**
  * Permissions a role may hold only for records it owns/is assigned to.
@@ -140,7 +142,6 @@ export const OWN_SCOPED: Partial<Record<Role, Permission[]>> = {
   SALES: ['lead:read', 'lead:update', 'lead:delete', 'lead:comment', 'followup:read', 'followup:update'],
   DEVELOPER: ['project:read', 'project:update', 'milestone:update', 'progresslog:update', 'task:update'],
   MARKETING: ['brand:update', 'campaign:update'],
-  CLIENT: ['project:read', 'milestone:read', 'sow:read', 'invoice:read', 'payment:read'],
 };
 
 export interface Actor {
@@ -149,17 +150,26 @@ export interface Actor {
   clientId?: string | null;
   /** Extra grants loaded from PermissionGrant, as "resource:action" or "resource:action:id". */
   grants?: string[];
+  /** Resources a Super Admin has switched off for this role in the admin panel. */
+  disabled?: string[];
 }
 
 /** Does this actor hold the permission at all (ignoring record ownership)? */
-export function hasPermission(actor: Pick<Actor, 'role' | 'grants'>, permission: Permission): boolean {
+export function hasPermission(
+  actor: Pick<Actor, 'role' | 'grants' | 'disabled'>,
+  permission: Permission
+): boolean {
+  if (actor.role !== 'SUPER_ADMIN' && actor.disabled?.length && permission !== '*') {
+    const resource = permission.split(':')[0];
+    if (actor.disabled.includes(resource)) return false;
+  }
   const rolePerms = ROLE_PERMISSIONS[actor.role] ?? [];
   if (rolePerms.includes('*')) return true;
   if (rolePerms.includes(permission)) return true;
   return (actor.grants ?? []).some((g) => g === permission || g.startsWith(`${permission}:`));
 }
 
-export function can(actor: Pick<Actor, 'role' | 'grants'>, resource: Resource, action: Action): boolean {
+export function can(actor: Pick<Actor, 'role' | 'grants' | 'disabled'>, resource: Resource, action: Action): boolean {
   return hasPermission(actor, `${resource}:${action}` as Permission);
 }
 
@@ -174,7 +184,7 @@ export function hasRecordGrant(
 }
 
 /** Staff who see the vault list but need a grant for each secret they open. */
-export const VAULT_GRANTABLE_ROLES: Role[] = ['DEVELOPER', 'MARKETING'];
+export const VAULT_GRANTABLE_ROLES: Role[] = ['SALES', 'DEVELOPER', 'MARKETING', 'ACCOUNTS'];
 
 /**
  * May this person see this one secret?
@@ -184,7 +194,7 @@ export const VAULT_GRANTABLE_ROLES: Role[] = ['DEVELOPER', 'MARKETING'];
  * all of them.
  */
 export function canRevealCredential(
-  actor: Pick<Actor, 'role' | 'grants'>,
+  actor: Pick<Actor, 'role' | 'grants' | 'disabled'>,
   credentialId: string
 ): boolean {
   if (!can(actor, 'credential', 'read')) return false;
@@ -194,7 +204,7 @@ export function canRevealCredential(
 
 /** True when the role may only touch its own records for this permission. */
 export function isOwnScoped(role: Role, resource: Resource, action: Action): boolean {
-  if (role === 'SUPER_ADMIN' || role === 'SUB_ADMIN') return false;
+  if (role === 'SUPER_ADMIN') return false;
   return (OWN_SCOPED[role] ?? []).includes(`${resource}:${action}` as Permission);
 }
 
@@ -203,15 +213,20 @@ export function isOwnScoped(role: Role, resource: Resource, action: Action): boo
  * Used by every list endpoint so scoping is impossible to forget.
  */
 export function scopeFilter(actor: Actor, resource: Resource): Record<string, unknown> {
-  if (actor.role === 'SUPER_ADMIN' || actor.role === 'SUB_ADMIN') return {};
-  // Attendance and leave are personal: staff see their own and nobody else's.
-  if (actor.role !== 'CLIENT' && (resource === 'attendance' || resource === 'leave')) {
+  if (actor.role === 'SUPER_ADMIN') return {};
+  // Retired roles see nothing.
+  if (actor.role === 'SUB_ADMIN' || actor.role === 'CLIENT') return { id: '__no_access__' };
+  // Attendance, leave and timesheets are personal: staff see their own only.
+  if (resource === 'attendance' || resource === 'leave' || resource === 'timesheet') {
     return { userId: actor.id };
   }
 
   switch (actor.role) {
     case 'SALES':
       if (resource === 'lead') return { ownerId: actor.id };
+      // Scopes of work go to the admin, not round the team: their own, and
+      // those for leads they own.
+      if (resource === 'sow') return { OR: [{ createdById: actor.id }, { lead: { ownerId: actor.id } }] };
       if (resource === 'followup') return { assigneeId: actor.id };
       // Missing until the to-do lists made tasks private: without it a Sales
       // user saw every task in the company on "My tasks", admins' included.
@@ -222,6 +237,7 @@ export function scopeFilter(actor: Actor, resource: Resource): Record<string, un
       if (resource === 'project') return { members: { some: { userId: actor.id } } };
       if (resource === 'task') return { assigneeId: actor.id };
       if (resource === 'progresslog') return { authorId: actor.id };
+      if (resource === 'sow') return { createdById: actor.id };
       if (resource === 'issue') return { project: { members: { some: { userId: actor.id } } } };
       return {};
 
@@ -231,15 +247,9 @@ export function scopeFilter(actor: Actor, resource: Resource): Record<string, un
       if (resource === 'task') return { assigneeId: actor.id };
       return {};
 
-    case 'CLIENT':
-      // The portal must never leak across client boundaries.
-      if (!actor.clientId) return { id: '__no_access__' };
-      if (resource === 'invoice' || resource === 'project' || resource === 'sow') {
-        return { clientId: actor.clientId };
-      }
-      if (resource === 'milestone') return { project: { clientId: actor.clientId } };
-      if (resource === 'payment') return { clientId: actor.clientId };
-      return { id: '__no_access__' };
+    case 'ACCOUNTS':
+      if (resource === 'task') return { assigneeId: actor.id };
+      return {};
 
     default:
       return {};
@@ -248,11 +258,12 @@ export function scopeFilter(actor: Actor, resource: Resource): Record<string, un
 
 export const ROLE_LABELS: Record<Role, string> = {
   SUPER_ADMIN: 'Super Admin',
-  SUB_ADMIN: 'Sub Admin',
+  SUB_ADMIN: 'Sub Admin (retired)',
   SALES: 'Sales',
   DEVELOPER: 'Developer',
   MARKETING: 'Digital Marketing',
-  CLIENT: 'Client',
+  ACCOUNTS: 'Accounts',
+  CLIENT: 'Client (retired)',
 };
 
 /** Landing page per role after login. */
@@ -262,5 +273,6 @@ export const ROLE_HOME: Record<Role, string> = {
   SALES: '/dashboard',
   DEVELOPER: '/dashboard',
   MARKETING: '/dashboard',
-  CLIENT: '/portal',
+  ACCOUNTS: '/invoices',
+  CLIENT: '/login',
 };

@@ -25,17 +25,19 @@ import type { Role } from '@prisma/client';
 export function QuickActions({
   role,
   grants,
+  disabled,
   variant = 'default',
 }: {
   role: Role;
   /** Optional to match `Actor`, where per-record grants may be absent. */
   grants?: string[];
+  disabled?: string[];
   /** `onDark` sits on the ink cards, where the default button disappears. */
   variant?: 'default' | 'onDark';
 }) {
   const router = useRouter();
   const [invoiceOpen, setInvoiceOpen] = useState(false);
-  const actor = { role, grants };
+  const actor = { role, grants, disabled };
   const allowed = (r: Resource, a: Action) => can(actor, r, a);
 
   const items = [

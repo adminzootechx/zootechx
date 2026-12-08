@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { Role } from '@prisma/client';
-import { assignableRoles, can } from '@/lib/rbac';
+import { assignableRoles, can, canManageAccount } from '@/lib/rbac';
 import { userSchema } from '@/lib/validators';
 
 /**
@@ -8,46 +8,42 @@ import { userSchema } from '@/lib/validators';
  * the role decides what someone can read for as long as the account exists.
  * The rule that matters is not who can add people — it is who they can add.
  */
-const STAFF: Role[] = ['SUPER_ADMIN', 'SUB_ADMIN', 'SALES', 'DEVELOPER', 'MARKETING'];
+const STAFF: Role[] = ['SUPER_ADMIN', 'SALES', 'DEVELOPER', 'MARKETING', 'ACCOUNTS'];
 
 describe('who may add a team member', () => {
-  it('is the two admin roles and nobody else', () => {
+  it('is the Super Admin and nobody else', () => {
     const actor = (role: Role) => ({ id: 'u1', role, grants: [] as string[] });
     expect(can(actor('SUPER_ADMIN'), 'user', 'create')).toBe(true);
-    expect(can(actor('SUB_ADMIN'), 'user', 'create')).toBe(true);
-    for (const role of ['SALES', 'DEVELOPER', 'MARKETING', 'CLIENT'] as Role[]) {
+    for (const role of ['SUB_ADMIN', 'SALES', 'DEVELOPER', 'MARKETING', 'ACCOUNTS', 'CLIENT'] as Role[]) {
       expect(can(actor(role), 'user', 'create'), role).toBe(false);
     }
   });
 
-  it('lets a Super admin hand out every role', () => {
+  it('lets a Super admin hand out every active role, and no retired one', () => {
     expect(assignableRoles('SUPER_ADMIN')).toEqual([
-      'SUPER_ADMIN', 'SUB_ADMIN', 'SALES', 'DEVELOPER', 'MARKETING', 'CLIENT',
+      'SUPER_ADMIN', 'SALES', 'DEVELOPER', 'MARKETING', 'ACCOUNTS',
     ]);
   });
 
-  /** The escalation this whole rule exists to stop. */
-  it('never lets a Sub admin create a Super admin', () => {
-    expect(assignableRoles('SUB_ADMIN')).not.toContain('SUPER_ADMIN');
-  });
-
-  it('does not let a Sub admin create another Sub admin either', () => {
-    expect(assignableRoles('SUB_ADMIN')).not.toContain('SUB_ADMIN');
-  });
-
   it('gives every other role nothing to hand out', () => {
-    for (const role of ['SALES', 'DEVELOPER', 'MARKETING', 'CLIENT'] as Role[]) {
+    for (const role of ['SUB_ADMIN', 'SALES', 'DEVELOPER', 'MARKETING', 'ACCOUNTS', 'CLIENT'] as Role[]) {
       expect(assignableRoles(role), role).toEqual([]);
     }
+  });
+
+  it('lets the Super Admin manage an account left on a retired role', () => {
+    expect(canManageAccount('SUPER_ADMIN', 'SUB_ADMIN')).toBe(true);
+    expect(canManageAccount('SUPER_ADMIN', 'CLIENT')).toBe(true);
+    expect(canManageAccount('SALES', 'DEVELOPER')).toBe(false);
   });
 });
 
 describe('the new member form', () => {
+  // No password: the server makes one and emails it to the new member.
   const base = {
     name: 'Divya Nair',
     email: 'divya@zootechx.com',
     role: 'SALES' as const,
-    password: 'harbour-lantern-42',
   };
 
   it('accepts a staff account', () => {
@@ -56,41 +52,19 @@ describe('the new member form', () => {
     expect(parsed.role).toBe('SALES');
   });
 
-  it('requires a password long enough for an account that reads contracts', () => {
-    const short = userSchema.safeParse({ ...base, password: 'a'.repeat(7) });
-    expect(short.success).toBe(false);
-    if (!short.success) {
-      expect(short.error.flatten().fieldErrors.password?.[0]).toBe('At least 8 characters');
-    }
-    expect(userSchema.safeParse({ ...base, password: 'a'.repeat(8) }).success).toBe(true);
-  });
-
-  it('will not create an account with no password at all', () => {
-    const { password: _password, ...withoutPassword } = base;
-    expect(userSchema.safeParse(withoutPassword).success).toBe(false);
-  });
-
   it('refuses an address nobody could sign in with', () => {
     for (const email of ['', 'nope', 'no@domain', 'a b@c.com']) {
       expect(userSchema.safeParse({ ...base, email }).success, email).toBe(false);
     }
   });
 
-  /**
-   * A portal account with no company would see either nothing or everything,
-   * depending on which query forgot to apply the scope filter.
-   */
-  it('refuses a client portal account that is not tied to a client', () => {
-    const orphan = userSchema.safeParse({ ...base, role: 'CLIENT' });
-    expect(orphan.success).toBe(false);
-    if (!orphan.success) {
-      expect(orphan.error.flatten().fieldErrors.clientId?.[0])
-        .toBe('A client portal account must be tied to a client');
+  it('refuses the retired roles', () => {
+    for (const role of ['SUB_ADMIN', 'CLIENT']) {
+      expect(userSchema.safeParse({ ...base, role }).success, role).toBe(false);
     }
-    expect(userSchema.safeParse({ ...base, role: 'CLIENT', clientId: 'client-1' }).success).toBe(true);
   });
 
-  it('does not require a client for staff roles', () => {
+  it('accepts every active role', () => {
     for (const role of STAFF) {
       expect(userSchema.safeParse({ ...base, role }).success, role).toBe(true);
     }

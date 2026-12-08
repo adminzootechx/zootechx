@@ -7,8 +7,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // Clear the cookie rather than redirect to /login, which middleware would
   // bounce straight back here on a stale-but-valid JWT.
   if (!user) redirect(INVALIDATE_SESSION_URL);
-  // Client-portal accounts live under /portal and must never render this shell.
-  if (user.role === 'CLIENT') redirect('/portal');
 
   return (
     <AppShell
@@ -18,6 +16,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         email: user.email,
         role: user.role,
         grants: user.grants ?? [],
+        disabled: user.disabled ?? [],
       }}
     >
       {children}

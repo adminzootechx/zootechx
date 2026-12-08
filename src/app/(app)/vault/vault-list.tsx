@@ -33,7 +33,7 @@ interface CredentialRow {
 }
 
 interface StaffMember {
-  id: string; name: string; role: 'SUPER_ADMIN' | 'SUB_ADMIN' | 'SALES' | 'DEVELOPER' | 'MARKETING' | 'CLIENT';
+  id: string; name: string; role: import('@prisma/client').Role;
 }
 
 export function VaultList({
@@ -299,7 +299,7 @@ export function VaultList({
 
           {staff.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              There are no active developers or marketing staff.
+              There are no other active staff.
             </p>
           ) : (
             <div className="space-y-2">

@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Eye, EyeOff, RefreshCw, UserPlus } from 'lucide-react';
+import { Check, Copy, UserPlus } from 'lucide-react';
 import type { Role } from '@prisma/client';
 import { Button } from '@/components/ui/button';
 import {
@@ -18,40 +18,30 @@ import { createTeamMemberAction } from '@/server/actions/team';
 
 /** What each role actually gets, in the reader's terms rather than the matrix's. */
 export const ROLE_COPY: Record<Role, string> = {
-  SUPER_ADMIN: 'Everything, including the vault and company settings',
-  SUB_ADMIN: 'Everything day to day — no vault secrets, no settings',
-  SALES: 'Their own leads and clients, proposals and invoices',
+  SUPER_ADMIN: 'Everything, including the vault, settings and the admin panel',
+  SUB_ADMIN: 'Retired role — choose another',
+  SALES: 'Their own leads and clients, follow-ups and proposals',
   DEVELOPER: 'Projects they are on, milestones and daily logs. No money',
   MARKETING: 'The marketing calendar and leads. No money',
-  CLIENT: 'A portal login for one client company — their own records only',
+  ACCOUNTS: 'Invoices and payments only',
+  CLIENT: 'Retired role — choose another',
 };
 
 export const ROLE_LABEL: Record<Role, string> = {
   SUPER_ADMIN: 'Super admin',
-  SUB_ADMIN: 'Sub admin',
+  SUB_ADMIN: 'Sub admin (retired)',
   SALES: 'Sales',
   DEVELOPER: 'Developer',
   MARKETING: 'Marketing',
-  CLIENT: 'Client portal',
+  ACCOUNTS: 'Accounts',
+  CLIENT: 'Client (retired)',
 };
-
-/** Readable, and long enough that nobody is tempted to shorten it. */
-function suggestPassword(): string {
-  const words = [
-    'harbour', 'lantern', 'copper', 'meadow', 'falcon', 'pebble', 'cedar',
-    'ripple', 'anvil', 'mosaic', 'willow', 'quartz', 'ember', 'thistle',
-  ];
-  const pick = () => words[Math.floor(Math.random() * words.length)];
-  return `${pick()}-${pick()}-${Math.floor(Math.random() * 90 + 10)}`;
-}
 
 export function NewMemberDialog({
   assignable,
-  clients,
 }: {
   /** Roles this signed-in person is allowed to hand out. */
   assignable: Role[];
-  clients: Array<{ id: string; name: string }>;
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -59,7 +49,9 @@ export function NewMemberDialog({
 
   const [open, setOpen] = useState(false);
   const [errors, setErrors] = useState<Record<string, string[]>>({});
-  const [reveal, setReveal] = useState(false);
+  /** Shown once after creating, in case the email does not arrive. */
+  const [created, setCreated] = useState<{ name: string; email: string; password: string; emailed: boolean } | null>(null);
+  const [copied, setCopied] = useState(false);
 
   const blank = useMemo(
     () => ({
@@ -67,9 +59,6 @@ export function NewMemberDialog({
       email: '',
       phone: '',
       role: (assignable.includes('SALES') ? 'SALES' : assignable[0]) as Role,
-      department: '',
-      clientId: '',
-      password: suggestPassword(),
     }),
     [assignable]
   );
@@ -81,7 +70,6 @@ export function NewMemberDialog({
   };
 
   const err = (key: string) => errors[key]?.[0];
-  const isPortal = form.role === 'CLIENT';
 
   const submit = () => {
     setErrors({});
@@ -91,9 +79,6 @@ export function NewMemberDialog({
         email: form.email,
         phone: form.phone || undefined,
         role: form.role,
-        department: form.department || undefined,
-        clientId: isPortal ? form.clientId || undefined : undefined,
-        password: form.password,
         status: 'ACTIVE',
       });
 
@@ -108,26 +93,59 @@ export function NewMemberDialog({
         return;
       }
 
-      toast({
-        title: `${res.data!.name} can now sign in`,
-        description: 'Send them the email and password — the app cannot do it for you yet.',
-        variant: 'success',
+      setCreated({
+        name: res.data!.name, email: res.data!.email,
+        password: res.data!.password, emailed: res.data!.emailed,
       });
-      setOpen(false);
-      setForm({ ...blank, password: suggestPassword() });
+      setCopied(false);
+      setForm(blank);
       router.refresh();
     });
   };
 
   return (
     <>
-      <Button onClick={() => { setForm({ ...blank, password: suggestPassword() }); setOpen(true); }}>
+      <Button onClick={() => { setForm(blank); setCreated(null); setOpen(true); }}>
         <UserPlus />
         Add member
       </Button>
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
+{created ? (
+          <>
+          <DialogHeader>
+            <DialogTitle>{created?.name} can now sign in</DialogTitle>
+            <DialogDescription>
+              {created?.emailed
+                ? `Their password has been emailed to ${created?.email}.`
+                : `The email to ${created?.email} could not be sent. Pass this password on yourself.`}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1.5">
+            <Label>Starting password</Label>
+            <div className="flex gap-1.5">
+              <Input readOnly value={created?.password ?? ''} className="font-mono" />
+              <Button
+                type="button" variant="outline" size="icon" aria-label="Copy password"
+                onClick={async () => {
+                  await navigator.clipboard.writeText(created?.password ?? '');
+                  setCopied(true);
+                }}
+              >
+                {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+              </Button>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Shown only now. You can set a new one later from Edit.
+            </p>
+          </div>
+          <DialogFooter>
+            <Button onClick={() => { setOpen(false); setCreated(null); }}>Done</Button>
+          </DialogFooter>
+          </>
+          ) : (
+          <>
           <DialogHeader>
             <DialogTitle>Add a team member</DialogTitle>
             <DialogDescription>
@@ -176,85 +194,18 @@ export function NewMemberDialog({
               {err('role') && <p className="text-xs text-destructive">{err('role')}</p>}
             </div>
 
-            {isPortal && (
-              <div className="space-y-1.5">
-                <Label>Client company</Label>
-                <Select value={form.clientId} onValueChange={set('clientId')}>
-                  <SelectTrigger aria-invalid={Boolean(err('clientId'))}>
-                    <SelectValue placeholder="Whose records may they see?" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {clients.map((c) => (
-                      <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {err('clientId') ? (
-                  <p className="text-xs text-destructive">{err('clientId')}</p>
-                ) : (
-                  <p className="text-xs text-muted-foreground">
-                    A portal account sees this company&apos;s projects, proposals and invoices, and
-                    nothing else.
-                  </p>
-                )}
-              </div>
-            )}
-
-            {!isPortal && (
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label htmlFor="m-dept">Department</Label>
-                  <Input
-                    id="m-dept" value={form.department}
-                    onChange={(e) => set('department')(e.target.value)}
-                    placeholder="Optional"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="m-phone">Phone</Label>
-                  <Input
-                    id="m-phone" value={form.phone}
-                    onChange={(e) => set('phone')(e.target.value)}
-                    placeholder="Optional"
-                  />
-                </div>
-              </div>
-            )}
-
             <div className="space-y-1.5">
-              <Label htmlFor="m-password">Starting password</Label>
-              <div className="flex gap-1.5">
-                <Input
-                  id="m-password"
-                  type={reveal ? 'text' : 'password'}
-                  value={form.password}
-                  onChange={(e) => set('password')(e.target.value)}
-                  aria-invalid={Boolean(err('password'))}
-                  className="font-mono"
-                />
-                <Button
-                  type="button" variant="outline" size="icon"
-                  onClick={() => setReveal((r) => !r)}
-                  aria-label={reveal ? 'Hide password' : 'Show password'}
-                >
-                  {reveal ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                </Button>
-                <Button
-                  type="button" variant="outline" size="icon"
-                  onClick={() => set('password')(suggestPassword())}
-                  aria-label="Suggest another"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                </Button>
-              </div>
-              {err('password') ? (
-                <p className="text-xs text-destructive">{err('password')}</p>
-              ) : (
-                <p className="text-xs text-muted-foreground">
-                  You will have to pass this on yourself — no invitation email is sent.
-                </p>
-              )}
+              <Label htmlFor="m-phone">Phone</Label>
+              <Input
+                id="m-phone" value={form.phone}
+                onChange={(e) => set('phone')(e.target.value)}
+                placeholder="Optional"
+              />
             </div>
+
+            <p className="rounded-lg border bg-muted/40 p-2.5 text-xs text-muted-foreground">
+              A starting password is made for them and emailed to this address.
+            </p>
           </div>
 
           <DialogFooter>
@@ -262,11 +213,13 @@ export function NewMemberDialog({
             <Button
               onClick={submit}
               loading={pending}
-              disabled={!form.name || !form.email || (isPortal && !form.clientId)}
+              disabled={!form.name || !form.email}
             >
               Create account
             </Button>
           </DialogFooter>
+          </>
+          )}
         </DialogContent>
       </Dialog>
     </>

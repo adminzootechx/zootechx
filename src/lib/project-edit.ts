@@ -1,7 +1,7 @@
 import type { Role } from '@prisma/client';
 
 /** Who can be on a project team or lead it. */
-export const PROJECT_TEAM_ROLES: Role[] = ['DEVELOPER', 'SUB_ADMIN', 'SUPER_ADMIN'];
+export const PROJECT_TEAM_ROLES: Role[] = ['DEVELOPER', 'SUPER_ADMIN'];
 
 export const LEAD_LABEL = 'Tech Lead';
 const MEMBER_LABEL = 'Developer';

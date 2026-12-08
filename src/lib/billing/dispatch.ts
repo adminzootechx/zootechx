@@ -264,7 +264,7 @@ export async function approveAndSendInvoice(
     title: `Invoice ${invoice.number} ${queued.length ? 'sent' : 'approved, not sent'}`,
     body: `${amountLabel} to ${invoice.clientName}, due ${dueLabel}.`,
     linkUrl: `/invoices/${invoiceId}`,
-    roles: ['SUPER_ADMIN', 'SUB_ADMIN'],
+    roles: ['SUPER_ADMIN', 'ACCOUNTS'],
     alsoUserIds: actor.id ? [actor.id] : [],
   });
 

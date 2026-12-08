@@ -10,31 +10,29 @@ const TABS = [
   { value: '', label: 'All' },
   { value: 'NEW', label: 'New' },
   { value: 'CONTACTED', label: 'Contacted' },
-  { value: 'QUALIFIED', label: 'Qualified' },
-  { value: 'PROPOSAL_SENT', label: 'Proposal' },
   { value: 'NEGOTIATION', label: 'Negotiation' },
-  { value: 'WON', label: 'Won' },
-  { value: 'LOST', label: 'Lost' },
+  { value: 'WON', label: 'Converted' },
 ];
 
 /**
  * The board's columns are the stages, so filtering by stage there would empty
- * seven of them to no purpose. The stage tabs belong to the table.
+ * the other columns to no purpose. The stage tabs belong to the table.
  */
 export function LeadViewToggle() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const view = searchParams.get('view') === 'board' ? 'board' : 'table';
+  // The board is the default; the table is opted into with ?view=table.
+  const view = searchParams.get('view') === 'table' ? 'table' : 'board';
 
   const go = (next: 'table' | 'board') => {
     const params = new URLSearchParams(searchParams.toString());
     if (next === 'board') {
-      params.set('view', 'board');
+      params.delete('view');
       params.delete('status');
       params.delete('page');
     } else {
-      params.delete('view');
+      params.set('view', 'table');
     }
     router.push(`${pathname}?${params.toString()}`);
   };

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { prisma } from '@/lib/db';
 import { requirePagePermission } from '@/lib/session';
+import { can, scopeFilter } from '@/lib/rbac';
 import { PageHeader } from '@/components/layout/app-shell';
 import { PasteProposalForm } from './paste-form';
 
@@ -11,7 +12,7 @@ export default async function NewSowPage({
 }: {
   searchParams: Promise<{ lead?: string }>;
 }) {
-  await requirePagePermission('sow', 'create');
+  const user = await requirePagePermission('sow', 'create');
   const { lead: fromLead } = await searchParams;
 
   /**
@@ -23,26 +24,28 @@ export default async function NewSowPage({
    * write against.
    */
   const [clients, leads] = await Promise.all([
-    prisma.client.findMany({
+    can(user, 'client', 'read') ? prisma.client.findMany({
       where: { deletedAt: null },
       select: { id: true, name: true },
       orderBy: { name: 'asc' },
-    }),
-    prisma.lead.findMany({
+    }) : [],
+    // Only leads this person can see.
+    can(user, 'lead', 'read') ? prisma.lead.findMany({
       where: {
         deletedAt: null,
         convertedClientId: null,
-        status: { notIn: ['LOST', 'DORMANT'] },
+        ...scopeFilter(user, 'lead'),
       },
       select: { id: true, name: true, company: true },
       orderBy: { updatedAt: 'desc' },
-    }),
+    }) : [],
   ]);
 
   return (
     <>
       <PageHeader
-        title="New proposal"
+        title={user.role === 'SUPER_ADMIN' ? 'New proposal' : 'New scope of work'}
+        subtitle={user.role === 'SUPER_ADMIN' ? undefined : 'It goes to the admin, who can edit it, accept it or reject it before it reaches the client.'}
       />
       <PasteProposalForm clients={clients} leads={leads} fromLeadId={fromLead} />
     </>

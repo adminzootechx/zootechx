@@ -12,23 +12,20 @@ export const metadata: Metadata = { title: 'Your account' };
 
 const ROLE_LABELS: Record<string, string> = {
   SUPER_ADMIN: 'Super admin',
-  SUB_ADMIN: 'Sub admin',
   SALES: 'Sales',
   DEVELOPER: 'Developer',
   MARKETING: 'Marketing',
-  CLIENT: 'Client portal',
+  ACCOUNTS: 'Accounts',
 };
 
 /**
  * Deliberately outside both shells.
  *
- * The staff shell carries a sidebar a portal client must never see, and the
- * portal shell is scoped to one company. This page belongs to whoever is
- * signed in, whichever of the two they are, so it stands on its own.
+ * This page belongs to whoever is signed in, so it stands on its own.
  */
 export default async function AccountPage() {
   const me = await requireAuth();
-  const home = me.role === 'CLIENT' ? '/portal' : '/dashboard';
+  const home = me.role === 'ACCOUNTS' ? '/invoices' : '/dashboard';
 
   return (
     <div className="min-h-screen bg-background">

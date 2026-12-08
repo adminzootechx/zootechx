@@ -20,29 +20,6 @@ const PUBLIC_PREFIXES = [
   '/api/health',
 ];
 
-/**
- * Route prefixes the CLIENT role may reach. Everything else is staff-only.
- *
- * The two PDF routes are here because the portal links straight to them —
- * "Download PDF" on an invoice and on a signed proposal. Fencing the whole of
- * /api off from clients bounced those links to /portal, so the only download
- * the portal offers had never worked.
- *
- * Opening them is safe because neither route trusts the middleware: both
- * require the matching read permission and then apply `scopeFilter`, which for
- * a CLIENT resolves to `{ clientId: <their own> }`. A client asking for
- * another client's invoice gets a 404, not a PDF.
- */
-const CLIENT_ALLOWED = [
-  '/portal',
-  '/api/portal',
-  '/api/invoices',
-  '/api/sows',
-  // Changing your own password is the one thing every role may do, portal
-  // accounts included — theirs was chosen by someone here, same as everyone's.
-  '/account',
-];
-
 export default auth((req) => {
   const { pathname } = req.nextUrl;
   const isPublic = PUBLIC_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
@@ -50,14 +27,14 @@ export default auth((req) => {
   if (pathname === '/' ) {
     const role = req.auth?.user?.role;
     if (!role) return NextResponse.redirect(new URL('/login', req.url));
-    return NextResponse.redirect(new URL(role === 'CLIENT' ? '/portal' : '/dashboard', req.url));
+    return NextResponse.redirect(new URL(role === 'ACCOUNTS' ? '/invoices' : '/dashboard', req.url));
   }
 
   if (isPublic) {
     // A signed-in user hitting /login goes to their home instead.
     if (pathname === '/login' && req.auth?.user) {
       const role = req.auth.user.role;
-      return NextResponse.redirect(new URL(role === 'CLIENT' ? '/portal' : '/dashboard', req.url));
+      return NextResponse.redirect(new URL(role === 'ACCOUNTS' ? '/invoices' : '/dashboard', req.url));
     }
     return NextResponse.next();
   }
@@ -68,14 +45,8 @@ export default auth((req) => {
     return NextResponse.redirect(url);
   }
 
-  const role = req.auth.user.role;
-
-  // Client-portal users are fenced into /portal — this is the boundary that
-  // keeps an external account from reaching internal CRM routes.
-  if (role === 'CLIENT') {
-    const allowed = CLIENT_ALLOWED.some((p) => pathname === p || pathname.startsWith(`${p}/`));
-    if (!allowed) return NextResponse.redirect(new URL('/portal', req.url));
-  } else if (pathname.startsWith('/portal')) {
+  // The client portal was removed.
+  if (pathname.startsWith('/portal')) {
     return NextResponse.redirect(new URL('/dashboard', req.url));
   }
 

@@ -120,7 +120,12 @@ export const PROPOSAL = { top: 84, bottom: 38, side: 70.8 } as const;
 
 /** Logo and corner motif repeat on every page of the sample, so they do here. */
 export function ProposalStationery({ company }: { company: StationeryCompany }) {
-  const name = company.tradeName || company.legalName || '';
+  const name = (company.tradeName || company.legalName || '').trim();
+  const address = company.address.replace(/\n/g, ', ').trim().replace(/[.,\s]+$/, '');
+  // The saved address often starts with the company name already; printing
+  // both gave "ZootechX, ZootechX, G-9 …". No email either: the footer is the
+  // address and a phone number.
+  const startsWithName = name && address.toLowerCase().startsWith(name.toLowerCase());
   return (
     <>
       <Image fixed src={SOW_CORNER} style={s.pCorner} />
@@ -128,7 +133,7 @@ export function ProposalStationery({ company }: { company: StationeryCompany }) 
       <Watermark />
       <View fixed style={s.pRule} />
       <Text fixed style={s.pFooter}>
-        {name}, {company.address.replace(/\n/g, ', ')}. {company.phone} | {company.email}
+        {startsWithName ? address : [name, address].filter(Boolean).join(', ')}.{company.phone ? ` ${company.phone}` : ''}
       </Text>
     </>
   );

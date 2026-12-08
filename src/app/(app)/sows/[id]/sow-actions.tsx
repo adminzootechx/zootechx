@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Ban, Copy, Send } from 'lucide-react';
+import { Ban, Check, Copy, Send, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -10,7 +10,8 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/components/ui/toast';
-import { shareSowAction, revokeSowLinksAction } from '@/server/actions/sow';
+import { shareSowAction, revokeSowLinksAction, reviewSowAction } from '@/server/actions/sow';
+import { Textarea } from '@/components/ui/input';
 
 export function SowActions({
   sowId, status, clientEmail, hasActiveLink, permissions,
@@ -158,6 +159,93 @@ export function SowActions({
                 Create &amp; send
               </Button>
             )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+/**
+ * Where a scope of work stands with the admin. The admin accepts or rejects it
+ * here; the person who wrote it sees the outcome.
+ */
+export function ReviewBanner({
+  sowId, review, note, author, canReview,
+}: {
+  sowId: string;
+  review: 'PENDING' | 'ACCEPTED' | 'REJECTED';
+  note: string | null;
+  author: string | null;
+  canReview: boolean;
+}) {
+  const router = useRouter();
+  const { toast } = useToast();
+  const [pending, startTransition] = useTransition();
+  const [rejecting, setRejecting] = useState(false);
+  const [reason, setReason] = useState('');
+
+  const decide = (decision: 'ACCEPT' | 'REJECT') => {
+    startTransition(async () => {
+      const res = await reviewSowAction(sowId, decision, decision === 'REJECT' ? reason : undefined);
+      if (!res.ok) {
+        toast({ title: 'Could not save the decision', description: res.error, variant: 'error' });
+        return;
+      }
+      toast({
+        title: decision === 'ACCEPT' ? 'Accepted — you can now send it to the client' : 'Rejected',
+        variant: 'success',
+      });
+      setRejecting(false);
+      router.refresh();
+    });
+  };
+
+  const tone = review === 'PENDING'
+    ? 'border-warning/40 bg-warning/5'
+    : review === 'ACCEPTED' ? 'border-success/40 bg-success/5' : 'border-destructive/40 bg-destructive/5';
+
+  return (
+    <div className={`mb-5 flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-center ${tone}`}>
+      <div className="min-w-0 flex-1 text-sm">
+        <p className="font-medium">
+          {review === 'PENDING' && `Waiting for the admin's review${author ? ` · written by ${author}` : ''}`}
+          {review === 'ACCEPTED' && 'Accepted by the admin'}
+          {review === 'REJECTED' && 'Rejected by the admin'}
+        </p>
+        {note && <p className="mt-0.5 break-words text-muted-foreground">{note}</p>}
+        {review === 'PENDING' && canReview && (
+          <p className="mt-0.5 text-muted-foreground">Edit it if needed, then accept or reject it.</p>
+        )}
+      </div>
+      {review === 'PENDING' && canReview && (
+        <div className="flex shrink-0 gap-2">
+          <Button variant="outline" onClick={() => setRejecting(true)} disabled={pending}>
+            <X />
+            Reject
+          </Button>
+          <Button onClick={() => decide('ACCEPT')} loading={pending}>
+            <Check />
+            Accept
+          </Button>
+        </div>
+      )}
+
+      <Dialog open={rejecting} onOpenChange={setRejecting}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Reject this scope of work?</DialogTitle>
+            <DialogDescription>The person who wrote it sees your reason.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1.5">
+            <Label htmlFor="sow-reject">Reason</Label>
+            <Textarea id="sow-reject" value={reason} onChange={(e) => setReason(e.target.value)} />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRejecting(false)}>Cancel</Button>
+            <Button variant="destructive" onClick={() => decide('REJECT')} loading={pending} disabled={reason.trim().length < 2}>
+              Reject
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

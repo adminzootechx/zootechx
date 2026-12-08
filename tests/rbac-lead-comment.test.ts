@@ -11,13 +11,13 @@ const actor = (role: Role, id = 'u1') => ({ id, role, grants: [] as string[] });
 
 describe('lead:comment', () => {
   it('is held by the roles that work leads', () => {
-    for (const role of ['SUPER_ADMIN', 'SUB_ADMIN', 'SALES', 'MARKETING'] as Role[]) {
+    for (const role of ['SUPER_ADMIN', 'SALES', 'MARKETING'] as Role[]) {
       expect(can(actor(role), 'lead', 'comment'), role).toBe(true);
     }
   });
 
-  it('is not held by Developer or Client', () => {
-    for (const role of ['DEVELOPER', 'CLIENT'] as Role[]) {
+  it('is not held by Developer, Accounts or a retired role', () => {
+    for (const role of ['DEVELOPER', 'ACCOUNTS', 'CLIENT', 'SUB_ADMIN'] as Role[]) {
       expect(can(actor(role), 'lead', 'comment'), role).toBe(false);
     }
   });

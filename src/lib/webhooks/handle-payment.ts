@@ -119,7 +119,7 @@ export async function handlePaymentWebhook(
         title: `Payment received — ${invoice.number}`,
         body: `${invoice.currency} ${amount} from ${invoice.clientName}.`,
         linkUrl: `/invoices/${invoice.id}`,
-        roles: ['SUPER_ADMIN', 'SUB_ADMIN'],
+        roles: ['SUPER_ADMIN', 'ACCOUNTS'],
         alsoUserIds: invoice.createdById ? [invoice.createdById] : [],
       });
     }

@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { forbidden, notFound } from 'next/navigation';
+import { forbidden, notFound, redirect } from 'next/navigation';
 import { prisma } from '@/lib/db';
 import { requirePagePermission } from '@/lib/session';
 import { can } from '@/lib/rbac';
@@ -31,6 +31,8 @@ export default async function TodoPage({
   searchParams: Promise<{ q?: string; person?: string; month?: string }>;
 }) {
   const { team } = await params;
+  // The Sales and Software lists were merged into the one on /tasks.
+  if (team === 'sales' || team === 'software' || team === 'general') redirect('/tasks');
   if (!isTodoTeam(team)) notFound();
 
   const cfg = TODO_TEAMS[team];
@@ -55,6 +57,7 @@ export default async function TodoPage({
   const tasks = await prisma.task.findMany({
     where: {
       department: cfg.department,
+
       status: { not: 'CANCELLED' },
       ...(canManage ? (person ? { assigneeId: person } : {}) : { assigneeId: user.id }),
       ...(q ? { title: { contains: q, mode: 'insensitive' } } : {}),

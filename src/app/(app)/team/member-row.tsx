@@ -35,7 +35,7 @@ export interface Member {
   grants: number;
 }
 
-type StaffRole = Exclude<Role, 'CLIENT'>;
+type StaffRole = Exclude<Role, 'CLIENT' | 'SUB_ADMIN'>;
 
 export function MemberRow({
   member,
@@ -168,7 +168,8 @@ function EditDialog({
 
   const initial = {
     name: member.name,
-    role: member.role as StaffRole,
+    // A retired role is not offered, so its holder must be given a new one.
+    role: (member.role === 'SUB_ADMIN' || member.role === 'CLIENT' ? '' : member.role) as StaffRole,
     department: member.department ?? '',
     phone: member.phone ?? '',
   };
@@ -238,7 +239,7 @@ function EditDialog({
             <Label>Role</Label>
             <Select value={form.role} onValueChange={(v) => set('role')(v)}>
               <SelectTrigger aria-invalid={Boolean(err('role'))}>
-                <SelectValue />
+                <SelectValue placeholder="Choose a role" />
               </SelectTrigger>
               <SelectContent>
                 {assignable.map((r) => (
@@ -246,7 +247,7 @@ function EditDialog({
                 ))}
               </SelectContent>
             </Select>
-            <p className="text-xs text-muted-foreground">{ROLE_COPY[form.role]}</p>
+            {form.role && <p className="text-xs text-muted-foreground">{ROLE_COPY[form.role]}</p>}
             {err('role') && <p className="text-xs text-destructive">{err('role')}</p>}
           </div>
 
@@ -283,7 +284,7 @@ function EditDialog({
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button onClick={submit} loading={pending} disabled={form.name.trim().length < 2}>
+          <Button onClick={submit} loading={pending} disabled={form.name.trim().length < 2 || !form.role}>
             Save changes
           </Button>
         </DialogFooter>

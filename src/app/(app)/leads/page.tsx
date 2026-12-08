@@ -21,6 +21,7 @@ import { LeadFilters, LeadViewToggle } from './filters';
 import { LeadBoard, type BoardLead } from './board';
 import { NewLeadDialog } from './new-lead';
 import type { LeadStatus, Prisma } from '@prisma/client';
+import { LEAD_STAGES } from '@/lib/lead-stages';
 
 export const metadata: Metadata = { title: 'Leads' };
 
@@ -31,9 +32,7 @@ export const metadata: Metadata = { title: 'Leads' };
  */
 const BOARD_LIMIT = 300;
 
-const STATUSES: LeadStatus[] = [
-  'NEW', 'CONTACTED', 'QUALIFIED', 'PROPOSAL_SENT', 'NEGOTIATION', 'WON', 'LOST', 'DORMANT',
-];
+const STATUSES: LeadStatus[] = [...LEAD_STAGES, 'WON'];
 
 export default async function LeadsPage({
   searchParams,
@@ -47,6 +46,8 @@ export default async function LeadsPage({
   const where: Prisma.LeadWhereInput = {
     deletedAt: null,
     ...scopeFilter(user, 'lead'),
+    // Converted leads are clients now; the board shows only leads in play.
+    ...(params.view !== 'table' ? { status: { in: [...LEAD_STAGES] } } : {}),
     ...(params.status && STATUSES.includes(params.status as LeadStatus)
       ? { status: params.status as LeadStatus }
       : {}),
@@ -61,7 +62,8 @@ export default async function LeadsPage({
       : {}),
   };
 
-  const board = params.view === 'board';
+  // The board is the default view.
+  const board = params.view !== 'table';
 
   const [leads, total, owners] = await Promise.all([
     prisma.lead.findMany({
@@ -74,7 +76,7 @@ export default async function LeadsPage({
     prisma.lead.count({ where }),
     can(user, 'lead', 'assign')
       ? prisma.user.findMany({
-          where: { role: { in: ['SALES', 'SUB_ADMIN', 'SUPER_ADMIN'] }, status: 'ACTIVE' },
+          where: { role: { in: ['SALES', 'SUPER_ADMIN'] }, status: 'ACTIVE' },
           select: { id: true, name: true },
           orderBy: { name: 'asc' },
         })

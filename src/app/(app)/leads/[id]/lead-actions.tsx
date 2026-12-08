@@ -17,10 +17,8 @@ import { useToast } from '@/components/ui/toast';
 import {
   updateLeadAction, convertLeadAction, createFollowUpAction,
 } from '@/server/actions/crm';
+import { LEAD_STAGES, LEAD_STAGE_LABELS, type LeadStage } from '@/lib/lead-stages';
 
-const STATUSES = [
-  'NEW', 'CONTACTED', 'QUALIFIED', 'PROPOSAL_SENT', 'NEGOTIATION', 'WON', 'LOST', 'DORMANT',
-];
 
 export function LeadActions({
   lead,
@@ -53,7 +51,7 @@ export function LeadActions({
         toast({ title: 'Update failed', description: res.error, variant: 'error' });
         return;
       }
-      toast({ title: `Moved to ${status.replace(/_/g, ' ').toLowerCase()}`, variant: 'success' });
+      toast({ title: `Moved to ${LEAD_STAGE_LABELS[status as LeadStage] ?? status}`, variant: 'success' });
       router.refresh();
     });
   };
@@ -104,14 +102,12 @@ export function LeadActions({
 
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-2">
-      {permissions.canUpdate && (
+      {permissions.canUpdate && !lead.converted && (
         <Select value={lead.status} onValueChange={changeStatus}>
           <SelectTrigger className="w-[150px]"><SelectValue /></SelectTrigger>
           <SelectContent>
-            {STATUSES.map((s) => (
-              <SelectItem key={s} value={s}>
-                {s.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase())}
-              </SelectItem>
+            {LEAD_STAGES.map((s) => (
+              <SelectItem key={s} value={s}>{LEAD_STAGE_LABELS[s]}</SelectItem>
             ))}
           </SelectContent>
         </Select>
@@ -135,8 +131,9 @@ export function LeadActions({
         </Button>
       )}
 
+      {/* A proposal is optional: a lead can become a client directly. */}
       {permissions.canWriteProposal && !lead.converted && (
-        <Button asChild>
+        <Button variant="outline" asChild>
           <Link href={`/sows/new?lead=${lead.id}`}>
             <FileText />
             Write proposal
@@ -144,16 +141,10 @@ export function LeadActions({
         </Button>
       )}
 
-      {/*
-        Signing a proposal is what makes someone a client, so this is the
-        exception rather than the route: work won on a handshake, or a client
-        migrated from before. It stays available because refusing to record a
-        real client would be worse than the inconsistency.
-      */}
       {permissions.canConvert && !lead.converted && (
-        <Button variant="outline" onClick={convert} loading={pending}>
+        <Button onClick={convert} loading={pending}>
           <ArrowRightLeft />
-          Convert without a proposal
+          Convert to client
         </Button>
       )}
 

@@ -18,10 +18,11 @@ describe('attendance and leave', () => {
     }
   });
 
-  it('lets admins correct and approve', () => {
-    for (const role of ['SUPER_ADMIN', 'SUB_ADMIN'] as const) {
-      expect(can({ role }, 'attendance', 'update')).toBe(true);
-      expect(can({ role }, 'leave', 'approve')).toBe(true);
+  it('lets the Super Admin correct and approve, and nobody else', () => {
+    expect(can({ role: 'SUPER_ADMIN' }, 'attendance', 'update')).toBe(true);
+    expect(can({ role: 'SUPER_ADMIN' }, 'leave', 'approve')).toBe(true);
+    for (const role of ['SUB_ADMIN', 'ACCOUNTS'] as const) {
+      expect(can({ role }, 'leave', 'approve'), role).toBe(false);
     }
   });
 

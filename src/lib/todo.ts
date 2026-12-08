@@ -1,24 +1,20 @@
 import type { Action, Resource } from '@/lib/rbac';
 
 /**
- * One to-do list per section of the sidebar, stored as Tasks tagged with the
- * section in `department`.
+ * To-do lists, stored as Tasks tagged with a list in `department`.
  *
- * Each list opens for exactly the people who can already see its section —
- * the permission here is the one that section's own pages check — so a
- * developer finds a Software to-do and nothing about Marketing. Marketing's list is
- * drawn as a calendar; the rest as a list.
+ * There is one combined list for everybody (it replaced the separate Sales and
+ * Software lists and the old My tasks page) and the Marketing calendar.
+ * Every task that is not on the Marketing calendar belongs to the combined
+ * list, whatever older tag it carries ("sales", "dev", none), so nothing
+ * written before the merge goes missing.
  */
 export const TODO_TEAMS = {
-  sales: { label: 'Sales', department: 'sales', permission: ['lead', 'read'], view: 'list' },
-  software: { label: 'Software', department: 'dev', permission: ['project', 'read'], view: 'list' },
-  marketing: { label: 'Marketing', department: 'marketing', permission: ['campaign', 'read'], view: 'calendar' },
+  general: { label: 'To-do', department: 'general', permission: ['task', 'read'], view: 'list', href: '/tasks' },
+  marketing: { label: 'Marketing', department: 'marketing', permission: ['campaign', 'read'], view: 'calendar', href: '/todo/marketing' },
 } as const satisfies Record<string, {
-  label: string; department: string; permission: readonly [Resource, Action]; view: 'list' | 'calendar';
+  label: string; department: string; permission: readonly [Resource, Action]; view: 'list' | 'calendar'; href: string;
 }>;
-// The URL says what the sidebar says ("software"); `department` is
-// what is stored, and follows the tag Task already used — "dev" —
-// so work tagged by the older task screens lands on the right list.
 
 export type TodoTeam = keyof typeof TODO_TEAMS;
 
@@ -26,11 +22,9 @@ export function isTodoTeam(value: string): value is TodoTeam {
   return Object.hasOwn(TODO_TEAMS, value);
 }
 
-/** Which list a stored department tag belongs to, if any. */
-export function teamForDepartment(department: string | null): TodoTeam | null {
-  if (!department) return null;
-  const found = (Object.keys(TODO_TEAMS) as TodoTeam[]).find((t) => TODO_TEAMS[t].department === department);
-  return found ?? null;
+/** Which list a stored department tag belongs to. */
+export function teamForDepartment(department: string | null): TodoTeam {
+  return department === TODO_TEAMS.marketing.department ? 'marketing' : 'general';
 }
 
 /**

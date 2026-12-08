@@ -11,18 +11,16 @@ import { projectSchema } from '@/lib/validators';
 const actor = (role: Role, id = 'u1') => ({ id, role, grants: [] as string[] });
 
 describe('project:create', () => {
-  it('is held only by the two admin roles', () => {
-    for (const role of ['SUPER_ADMIN', 'SUB_ADMIN'] as Role[]) {
-      expect(can(actor(role), 'project', 'create'), role).toBe(true);
-    }
-    for (const role of ['SALES', 'DEVELOPER', 'MARKETING', 'CLIENT'] as Role[]) {
+  it('is held only by the Super Admin', () => {
+    expect(can(actor('SUPER_ADMIN'), 'project', 'create')).toBe(true);
+    for (const role of ['SUB_ADMIN', 'SALES', 'DEVELOPER', 'MARKETING', 'ACCOUNTS', 'CLIENT'] as Role[]) {
       expect(can(actor(role), 'project', 'create'), role).toBe(false);
     }
   });
 
-  it('still lets Sales and Developer read projects', () => {
-    expect(can(actor('SALES'), 'project', 'read')).toBe(true);
+  it('lets a Developer read projects, but no longer Sales', () => {
     expect(can(actor('DEVELOPER'), 'project', 'read')).toBe(true);
+    expect(can(actor('SALES'), 'project', 'read')).toBe(false);
   });
 
   it('keeps a Developer scoped to projects they are on', () => {
@@ -31,10 +29,6 @@ describe('project:create', () => {
       .toEqual({ members: { some: { userId: 'dev-1' } } });
   });
 
-  it('never exposes another client’s projects in the portal', () => {
-    expect(scopeFilter({ ...actor('CLIENT', 'c1'), clientId: 'client-1' }, 'project'))
-      .toEqual({ clientId: 'client-1' });
-  });
 });
 
 describe('new project form', () => {

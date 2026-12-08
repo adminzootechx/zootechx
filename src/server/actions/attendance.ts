@@ -145,6 +145,9 @@ export async function applyLeaveAction(input: {
 }): Promise<ActionResult> {
   try {
     const { user, ip, userAgent } = await requireContextUser('leave', 'create');
+    if (user.role === 'SUPER_ADMIN') {
+      return { ok: false, error: 'Admins approve leave; they do not apply for it.' };
+    }
 
     if (!Object.hasOwn(LEAVE_TYPES, input.type)) return { ok: false, error: 'Choose a type of leave.' };
     if (!isDay(input.from) || !isDay(input.to)) return { ok: false, error: 'Choose both dates.' };
@@ -197,7 +200,7 @@ export async function applyLeaveAction(input: {
       title: 'Leave request',
       body: `${user.name} asked for ${days} day(s) from ${dayLabel(input.from)}.`,
       linkUrl: '/leave',
-      roles: user.role === 'SUB_ADMIN' ? ['SUPER_ADMIN'] : ['SUPER_ADMIN', 'SUB_ADMIN'],
+      roles: ['SUPER_ADMIN'],
     }).catch(() => undefined);
 
     refresh();

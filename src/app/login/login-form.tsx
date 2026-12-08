@@ -12,11 +12,9 @@ import { PasswordInput } from '@/components/ui/password-input';
 
 const DEMO_ACCOUNTS = [
   { label: 'Super Admin', email: 'admin@xcc.test' },
-  { label: 'Sub Admin', email: 'ops@xcc.test' },
   { label: 'Sales', email: 'sales@xcc.test' },
   { label: 'Developer', email: 'dev@xcc.test' },
   { label: 'Marketing', email: 'marketing@xcc.test' },
-  { label: 'Client', email: 'client@northwind.test' },
 ];
 
 export function LoginForm() {

@@ -3,7 +3,9 @@
 import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/db';
 import { audit } from '@/lib/audit';
-import { requirePermission } from '@/lib/session';
+import { requireAuth, requirePermission } from '@/lib/session';
+import { PANEL_ROLES, moduleByKey, roleHasModule } from '@/lib/modules';
+import { ROLE_LABELS } from '@/lib/rbac';
 import { companyProfileSchema } from '@/lib/validators';
 import { stateNameFromCode, isValidGstin } from '@/lib/billing/gst';
 import type { ActionResult } from './billing';
@@ -63,5 +65,53 @@ export async function updateCompanyProfileAction(raw: unknown): Promise<ActionRe
     return { ok: true };
   } catch (err) {
     return { ok: false, error: (err as Error).message };
+  }
+}
+
+/**
+ * Admin panel: switch a module on or off for one role. Super Admin only.
+ * A switch can only remove access the role has by default, never add it.
+ */
+export async function setRoleModuleAction(
+  role: string,
+  moduleKey: string,
+  enabled: boolean
+): Promise<ActionResult> {
+  try {
+    const user = await requireAuth();
+    if (user.role !== 'SUPER_ADMIN') {
+      return { ok: false, error: 'Only a Super Admin can change module access.' };
+    }
+    const target = PANEL_ROLES.find((r) => r === role);
+    const mod = moduleByKey(moduleKey);
+    if (!target || !mod || typeof enabled !== 'boolean') {
+      return { ok: false, error: 'Unknown role or module.' };
+    }
+    if (!roleHasModule(target, mod)) {
+      return { ok: false, error: `${ROLE_LABELS[target]} does not use ${mod.label}.` };
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.roleModuleAccess.upsert({
+        where: { role_module: { role: target, module: mod.key } },
+        create: { role: target, module: mod.key, enabled },
+        update: { enabled },
+      });
+      await audit({
+        actorId: user.id,
+        actorEmail: user.email,
+        actorRole: user.role,
+        action: 'settings.module_access',
+        entity: 'settings',
+        entityId: `${target}:${mod.key}`,
+        summary: `${enabled ? 'Turned on' : 'Turned off'} ${mod.label} for ${ROLE_LABELS[target]}`,
+        metadata: { role: target, module: mod.key, enabled },
+      }, tx);
+    });
+
+    revalidatePath('/admin');
+    return { ok: true };
+  } catch {
+    return { ok: false, error: 'Could not change module access.' };
   }
 }

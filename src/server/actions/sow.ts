@@ -7,7 +7,7 @@ import { audit } from '@/lib/audit';
 import { notify } from '@/lib/notifications';
 import { generateToken, sha256 } from '@/lib/crypto';
 import { requirePermission, requestContext } from '@/lib/session';
-import { scopeFilter } from '@/lib/rbac';
+import { can, scopeFilter } from '@/lib/rbac';
 import { editorText, isSowEditable, normaliseText, scopeFrom } from '@/lib/sow/edit';
 import { sowSections } from '@/lib/sow/render-signed';
 import { deliverMessage, queueEmail } from '@/lib/jobs/outbound';
@@ -67,6 +67,112 @@ function documentContent(sow: {
   return [sow.number, sow.title, body, `${sow.currency} ${sow.value.toString()}`].join('\n===\n');
 }
 
+/**
+ * A scope of work written by anyone but the admin goes to the admin first.
+ * Returns the review status to store on a new proposal.
+ */
+function reviewOnCreate(role: string): 'PENDING' | null {
+  return role === 'SUPER_ADMIN' ? null : 'PENDING';
+}
+
+/** Tells the admin a scope of work is waiting for them. */
+async function notifySubmitted(sow: { id: string; number: string; title: string }, by: string) {
+  await notify({
+    type: 'SYSTEM',
+    title: `Scope of work to review — ${sow.number}`,
+    body: `${by} sent "${sow.title}" for your review.`,
+    linkUrl: `/sows/${sow.id}`,
+    roles: ['SUPER_ADMIN'],
+  }).catch(() => undefined);
+}
+
+/**
+ * The lead or client a new proposal is for must be one this person can see.
+ * Exactly one of the two is given.
+ */
+async function assertParty(
+  user: Awaited<ReturnType<typeof requirePermission>>,
+  party: { clientId?: string; leadId?: string }
+): Promise<string | null> {
+  if (Boolean(party.clientId) === Boolean(party.leadId)) {
+    return 'Choose one lead or one client for this proposal.';
+  }
+  if (party.leadId) {
+    if (!can(user, 'lead', 'read')) return 'You cannot write a proposal for a lead.';
+    const lead = await prisma.lead.findFirst({
+      where: { id: party.leadId, deletedAt: null, ...scopeFilter(user, 'lead') },
+      select: { id: true },
+    });
+    if (!lead) return 'That lead no longer exists.';
+  } else {
+    if (!can(user, 'client', 'read')) return 'You cannot write a proposal for a client.';
+    const client = await prisma.client.findFirst({
+      where: { id: party.clientId, deletedAt: null },
+      select: { id: true },
+    });
+    if (!client) return 'That client no longer exists.';
+  }
+  return null;
+}
+
+/**
+ * The admin's decision on a scope of work someone else wrote. Accepting lets
+ * the admin send it to the client; rejecting sends it back with a reason.
+ */
+export async function reviewSowAction(
+  sowId: string,
+  decision: 'ACCEPT' | 'REJECT',
+  note?: string
+): Promise<ActionResult> {
+  try {
+    const user = await requirePermission('sow', 'approve');
+    if (user.role !== 'SUPER_ADMIN') return { ok: false, error: 'Only the admin reviews a scope of work.' };
+    if (decision !== 'ACCEPT' && decision !== 'REJECT') return { ok: false, error: 'Choose accept or reject.' };
+    const reason = String(note ?? '').trim().slice(0, 1000);
+    if (decision === 'REJECT' && reason.length < 2) return { ok: false, error: 'Say why it is rejected.' };
+
+    const sow = await prisma.sow.findFirst({
+      where: { id: String(sowId) },
+      select: { id: true, number: true, title: true, status: true, reviewStatus: true, createdById: true },
+    });
+    if (!sow) return { ok: false, error: 'That proposal no longer exists.' };
+    if (sow.status === 'SIGNED') return { ok: false, error: 'This proposal has already been signed.' };
+    if (sow.reviewStatus !== 'PENDING') return { ok: false, error: 'This scope of work is not waiting for review.' };
+
+    const status = decision === 'ACCEPT' ? 'ACCEPTED' : 'REJECTED';
+    await prisma.sow.update({
+      where: { id: sow.id },
+      data: { reviewStatus: status, reviewNote: reason || null, reviewedAt: new Date(), reviewedById: user.id },
+    });
+
+    const { ip, userAgent } = await requestContext();
+    await audit({
+      actorId: user.id, actorEmail: user.email, actorRole: user.role,
+      action: decision === 'ACCEPT' ? 'sow.accept' : 'sow.reject', entity: 'sow', entityId: sow.id,
+      summary: `${decision === 'ACCEPT' ? 'Accepted' : 'Rejected'} ${sow.number}${reason ? `: ${reason}` : ''}`,
+      ip, userAgent,
+    });
+
+    if (sow.createdById && sow.createdById !== user.id) {
+      await notify({
+        type: 'SYSTEM',
+        title: `${sow.number} ${decision === 'ACCEPT' ? 'accepted' : 'rejected'}`,
+        body: decision === 'ACCEPT'
+          ? `The admin accepted "${sow.title}".`
+          : `The admin rejected "${sow.title}": ${reason}`,
+        linkUrl: `/sows/${sow.id}`,
+        alsoUserIds: [sow.createdById],
+      }).catch(() => undefined);
+    }
+
+    revalidatePath(`/sows/${sow.id}`);
+    revalidatePath('/sows');
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: (err as Error).message };
+  }
+}
+
 export async function createSowAction(raw: unknown): Promise<ActionResult<{ id: string }>> {
   try {
     const parsed = sowSchema.safeParse(raw);
@@ -75,11 +181,14 @@ export async function createSowAction(raw: unknown): Promise<ActionResult<{ id: 
     }
 
     const user = await requirePermission('sow', 'create');
+    const partyError = await assertParty(user, parsed.data);
+    if (partyError) return { ok: false, error: partyError };
     const count = await prisma.sow.count();
 
     const sow = await prisma.sow.create({
       data: {
         number: nextNumber(count),
+        reviewStatus: reviewOnCreate(user.role),
         title: parsed.data.title,
         clientId: parsed.data.clientId,
         leadId: parsed.data.leadId,
@@ -102,6 +211,7 @@ export async function createSowAction(raw: unknown): Promise<ActionResult<{ id: 
       action: 'sow.create', entity: 'sow', entityId: sow.id,
       summary: `Created ${sow.number} — ${sow.title}`,
     });
+    if (sow.reviewStatus === 'PENDING') await notifySubmitted(sow, user.name);
 
     revalidatePath('/sows');
     return { ok: true, data: { id: sow.id } };
@@ -132,6 +242,9 @@ export async function shareSowAction(
 
     if (sow.status === 'SIGNED') {
       return { ok: false, error: 'This SOW has already been signed.' };
+    }
+    if (sow.reviewStatus === 'PENDING' || sow.reviewStatus === 'REJECTED') {
+      return { ok: false, error: 'Accept this scope of work before sending it to the client.' };
     }
 
     const token = generateToken(24);
@@ -280,7 +393,7 @@ export async function resolveSowToken(token: string) {
       title: `${link.sow.number} was opened`,
       body: `${sowParty(link.sow).name} viewed the SOW.`,
       linkUrl: `/sows/${link.sow.id}`,
-      roles: ['SUPER_ADMIN', 'SUB_ADMIN'],
+      roles: ['SUPER_ADMIN'],
       alsoUserIds: link.sow.createdById ? [link.sow.createdById] : [],
     }).catch(() => undefined);
   }
@@ -441,7 +554,7 @@ export async function signSowAction(raw: unknown): Promise<ActionResult<{ number
         `${parsed.data.signerName} signed on behalf of ${sowParty(link.sow).name}.` +
         (signedPdfKey ? ' The signed PDF is ready.' : ' The signed PDF could not be rendered — regenerate it from the proposal.'),
       linkUrl: `/sows/${sow.id}`,
-      roles: ['SUPER_ADMIN', 'SUB_ADMIN'],
+      roles: ['SUPER_ADMIN'],
       alsoUserIds: sow.createdById ? [sow.createdById] : [],
     });
 
@@ -477,9 +590,8 @@ export async function createSowFromTextAction(input: {
   try {
     const user = await requirePermission('sow', 'create');
 
-    if (Boolean(input.clientId) === Boolean(input.leadId)) {
-      return { ok: false, error: 'Choose one lead or one client for this proposal.' };
-    }
+    const partyError = await assertParty(user, input);
+    if (partyError) return { ok: false, error: partyError };
 
     const parsed = parseSowText(input.text);
 
@@ -501,6 +613,7 @@ export async function createSowFromTextAction(input: {
     const sow = await prisma.sow.create({
       data: {
         number: nextNumber(count),
+        reviewStatus: reviewOnCreate(user.role),
         title,
         clientId: input.clientId,
         leadId: input.leadId,
@@ -519,6 +632,7 @@ export async function createSowFromTextAction(input: {
       summary: `Created ${sow.number} from pasted text — ${parsed.sections.length} sections, ${title}`,
       metadata: { sections: parsed.sections.length, detectedValue: parsed.detectedValue },
     });
+    if (sow.reviewStatus === 'PENDING') await notifySubmitted(sow, user.name);
 
     revalidatePath('/sows');
     return { ok: true, data: { id: sow.id, number: sow.number, sections: parsed.sections.length } };

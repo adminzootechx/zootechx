@@ -29,6 +29,8 @@ export default async function ClientsPage({
   const user = await requirePagePermission('client', 'read');
   const params = await searchParams;
   const { skip, take, page } = paginate(params.page);
+  const seeInvoices = can(user, 'invoice', 'read');
+  const seeProjects = can(user, 'project', 'read');
 
   const where: Prisma.ClientWhereInput = {
     deletedAt: null,
@@ -53,7 +55,7 @@ export default async function ClientsPage({
         accountManager: { select: { name: true } },
         _count: { select: { projects: true, invoices: true } },
         invoices: {
-          where: { status: { in: ['SENT', 'PARTIALLY_PAID', 'OVERDUE'] } },
+          where: seeInvoices ? { status: { in: ['SENT', 'PARTIALLY_PAID', 'OVERDUE'] } } : { id: '__none__' },
           select: { balanceDue: true, currency: true },
         },
       },
@@ -92,8 +94,8 @@ export default async function ClientsPage({
                     <TableHead>State</TableHead>
                     <TableHead>GSTIN</TableHead>
                     <TableHead>Account manager</TableHead>
-                    <TableHead className="text-right">Projects</TableHead>
-                    <TableHead className="text-right">Outstanding</TableHead>
+                    {seeProjects && <TableHead className="text-right">Projects</TableHead>}
+                    {seeInvoices && <TableHead className="text-right">Outstanding</TableHead>}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -126,9 +128,12 @@ export default async function ClientsPage({
                         <TableCell data-label="Account manager" className="text-muted-foreground">
                           {c.accountManager?.name ?? '—'}
                         </TableCell>
+                        {seeProjects && (
                         <TableCell data-label="Projects" className="text-right tabular">
                           {c._count.projects}
                         </TableCell>
+                        )}
+                        {seeInvoices && (
                         <TableCell data-label="Outstanding" className="text-right tabular">
                           {outstanding > 0 ? (
                             <span className="font-medium">{formatMoney(outstanding, c.currency)}</span>
@@ -136,6 +141,7 @@ export default async function ClientsPage({
                             <span className="text-muted-foreground">—</span>
                           )}
                         </TableCell>
+                        )}
                       </ClickableRow>
                     );
                   })}

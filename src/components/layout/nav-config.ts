@@ -1,7 +1,7 @@
 import {
-  CalendarCheck, CalendarDays, CalendarOff, ClipboardList, FolderKanban, KeyRound,
-  LayoutDashboard, ListChecks, ListTodo, Megaphone, PhoneCall, Receipt,
-  ScrollIcon, ScrollText, Settings, UserCog, Users, Wallet,
+  CalendarCheck, CalendarDays, Clock, CalendarOff, ClipboardList, FolderKanban, KeyRound,
+  LayoutDashboard, ListTodo, Megaphone, PhoneCall, Receipt,
+  ScrollIcon, ScrollText, Settings, SlidersHorizontal, UserCog, Users, Wallet,
   type LucideIcon,
 } from 'lucide-react';
 import type { Resource, Action } from '@/lib/rbac';
@@ -60,10 +60,6 @@ export const NAV_GROUPS: NavGroup[] = [
         hint: 'Calls and emails you owe someone' },
       { label: 'Proposals', href: '/sows', icon: ScrollText, permission: ['sow', 'read'],
         hint: 'Scope and price, sent for signature' },
-      // Each To-do opens on the same permission as its section's first page,
-      // so it never makes a section appear for someone who cannot see it.
-      { label: 'To-do', href: '/todo/sales', icon: ListTodo, permission: ['lead', 'read'],
-        hint: 'What you are working on in sales' },
     ],
   },
   {
@@ -74,8 +70,6 @@ export const NAV_GROUPS: NavGroup[] = [
         hint: 'Work you are building for clients' },
       { label: 'Daily logs', href: '/progress-logs', icon: ClipboardList, permission: ['progresslog', 'read'],
         hint: 'What each person did today' },
-      { label: 'To-do', href: '/todo/software', icon: ListTodo, permission: ['project', 'read'],
-        hint: 'What you are working on in software' },
     ],
   },
   {
@@ -107,10 +101,13 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    label: 'My tasks',
-    icon: ListChecks,
+    label: 'To-do',
+    icon: ListTodo,
     children: [
-      { label: 'My tasks', href: '/tasks', icon: ListChecks, permission: ['task', 'read'] },
+      { label: 'To-do', href: '/tasks', icon: ListTodo, permission: ['task', 'read'],
+        hint: 'Everything on your list, project tasks included' },
+      { label: 'Timesheet', href: '/timesheet', icon: Clock, permission: ['timesheet', 'read'],
+        hint: 'Hours you worked, logged by the hour' },
     ],
   },
   {
@@ -119,12 +116,22 @@ export const NAV_GROUPS: NavGroup[] = [
     children: [
       { label: 'Team', href: '/team', icon: UserCog, permission: ['user', 'read'],
         hint: 'Who can sign in, and what they can see' },
-      { label: 'Vault', href: '/vault', icon: KeyRound, permission: ['credential', 'read'],
-        hint: 'Shared logins and keys, encrypted' },
       { label: 'Activity log', href: '/audit', icon: ScrollIcon, permission: ['audit', 'read'],
         hint: 'Every change, and who made it' },
       { label: 'Settings', href: '/settings', icon: Settings, permission: ['settings', 'read'],
         hint: 'Company details and invoice defaults' },
+      // `settings:update` is held by the Super Admin alone; the page checks the role too.
+      { label: 'Admin panel', href: '/admin', icon: SlidersHorizontal, permission: ['settings', 'update'],
+        hint: 'Which modules each role can use' },
+    ],
+  },
+  {
+    // Every member of staff has the vault; each sees only the secrets granted to them.
+    label: 'Vault',
+    icon: KeyRound,
+    children: [
+      { label: 'Vault', href: '/vault', icon: KeyRound, permission: ['credential', 'read'],
+        hint: 'Shared logins and keys, encrypted' },
     ],
   },
 ];
@@ -132,9 +139,8 @@ export const NAV_GROUPS: NavGroup[] = [
 /** Role-specific dashboard titles, matching the spec's named workspaces. */
 export const DASHBOARD_TITLES: Record<string, { title: string }> = {
   SUPER_ADMIN: { title: 'Command Centre' },
-  SUB_ADMIN: { title: 'Operations Desk' },
   SALES: { title: 'Sales Radar' },
   DEVELOPER: { title: 'Dev Pulse' },
   MARKETING: { title: 'Marketing Overview' },
-  CLIENT: { title: 'Client Portal' },
+  ACCOUNTS: { title: 'Accounts' },
 };

@@ -11,10 +11,10 @@ import { eligibleAssignees } from '@/lib/todo-server';
 import type { ActionResult } from './billing';
 
 /**
- * Section to-do lists.
+ * To-do lists: the combined list and the Marketing calendar.
  *
  * Private to each person: you see and change only what is on your own list.
- * Admin and Sub admin — the roles holding task:assign — see every list, and
+ * The Super Admin — the role holding task:assign — sees every list, and
  * can put an item on anyone's. Within your own list there is one more line:
  * what you wrote yourself you may edit or delete, but an item an admin put
  * there you can only tick off, so assigned work cannot quietly disappear.
@@ -33,8 +33,8 @@ function fail<T = unknown>(err: unknown): ActionResult<T> {
   return { ok: false, error: err instanceof Error ? err.message : 'Something went wrong.' };
 }
 
-function refresh(team: string) {
-  revalidatePath(`/todo/${team}`);
+function refresh(team: TodoTeam) {
+  revalidatePath(TODO_TEAMS[team].href);
   revalidatePath('/tasks');
   revalidatePath('/dashboard');
 }
@@ -57,8 +57,8 @@ async function loadForChange(id: string, need: 'update' | 'delete') {
     where: { id },
     select: { id: true, title: true, department: true, assigneeId: true, createdById: true },
   });
-  const team = teamForDepartment(task?.department ?? null);
-  if (!task || !team) throw new Error('That to-do no longer exists.');
+  if (!task) throw new Error('That to-do no longer exists.');
+  const team = teamForDepartment(task.department);
 
   const [resource, action] = TODO_TEAMS[team].permission;
   const canManage = can(user, 'task', 'assign');
@@ -121,7 +121,7 @@ export async function createTodoAction(
       await notify({
         type: 'TASK_ASSIGNED',
         title: `New to-do from ${user.name}: ${task.title}`,
-        linkUrl: `/todo/${team}`,
+        linkUrl: TODO_TEAMS[team].href,
         alsoUserIds: [assigneeId],
       });
     }

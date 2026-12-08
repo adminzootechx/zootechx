@@ -12,7 +12,7 @@ import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/misc';
 import { formatMoney } from '@/lib/billing/money';
 import { formatDate, formatDateTime } from '@/lib/utils';
-import { SowActions } from './sow-actions';
+import { SowActions, ReviewBanner } from './sow-actions';
 import { isSowEditable } from '@/lib/sow/edit';
 import { sowParty } from '@/lib/sow/party';
 import type { ParsedSection } from '@/lib/sow/parse';
@@ -32,8 +32,12 @@ export default async function SowDetail({ params }: { params: Promise<{ id: stri
       milestones: { orderBy: { position: 'asc' } },
       signature: true,
       shareLinks: { orderBy: { createdAt: 'desc' } },
-      projects: { select: { id: true, name: true, status: true, progressPct: true } },
+      projects: {
+        where: can(user, 'project', 'read') ? {} : { id: '__none__' },
+        select: { id: true, name: true, status: true, progressPct: true },
+      },
       invoices: {
+        where: can(user, 'invoice', 'read') ? {} : { id: '__none__' },
         select: { id: true, number: true, total: true, currency: true, status: true },
       },
       createdBy: { select: { name: true } },
@@ -121,12 +125,24 @@ export default async function SowDetail({ params }: { params: Promise<{ id: stri
             clientEmail={party.email}
             hasActiveLink={Boolean(activeLink)}
             permissions={{
-              canSend: can(user, 'sow', 'send'),
+              // A scope of work waiting for, or refused at, review cannot go out.
+              canSend: can(user, 'sow', 'send')
+                && sow.reviewStatus !== 'PENDING' && sow.reviewStatus !== 'REJECTED',
               canUpdate: can(user, 'sow', 'update'),
             }}
           />
         </div>
       </div>
+
+      {sow.reviewStatus && (
+        <ReviewBanner
+          sowId={sow.id}
+          review={sow.reviewStatus}
+          note={sow.reviewNote}
+          author={sow.createdBy?.name ?? null}
+          canReview={user.role === 'SUPER_ADMIN' && can(user, 'sow', 'approve') && sow.status !== 'SIGNED'}
+        />
+      )}
 
       <div className="grid gap-5 lg:grid-cols-3">
         <div className="space-y-5 lg:col-span-2">

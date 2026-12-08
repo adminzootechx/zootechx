@@ -100,10 +100,18 @@ export interface SowPdfData {
   } | null;
 }
 
+/** "3.1 Features included" → "Features included". */
+const unnumbered = (text: string) => text.replace(/^\s*\d+(\.\d+)*\.?\s+/, '');
+
 const fmtDate = (d: Date) =>
   d.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
 export function SowDocument({ data }: { data: SowPdfData }) {
+  /**
+   * A signed proposal keeps the layout it was signed in: numbered headings and
+   * the sign-off block. Everything else uses the plain layout, with neither.
+   */
+  const signed = Boolean(data.signature);
   return (
     <Document title={`${data.number} — ${cleanInline(data.title)}`} author={data.company.legalName}>
       <Page size="A4" style={s.page}>
@@ -131,7 +139,7 @@ export function SowDocument({ data }: { data: SowPdfData }) {
         {data.sections.map((section, i) => (
           <React.Fragment key={i}>
             <Text style={s.h2} minPresenceAhead={56}>
-              {section.number ? `${section.number}. ` : ''}{cleanInline(section.title)}
+              {signed && section.number ? `${section.number}. ` : ''}{cleanInline(section.title)}
             </Text>
 
             {toBlocks(section).map((block, j) => {
@@ -150,7 +158,7 @@ export function SowDocument({ data }: { data: SowPdfData }) {
                   style={block.kind === 'heading' ? s.h3 : s.para}
                   minPresenceAhead={block.kind === 'heading' ? 40 : undefined}
                 >
-                  {block.text}
+                  {block.kind === 'heading' && !signed ? unnumbered(block.text) : block.text}
                 </Text>
               );
             })}
@@ -175,7 +183,8 @@ export function SowDocument({ data }: { data: SowPdfData }) {
           </React.Fragment>
         ))}
 
-        {/* Sign-off */}
+        {/* Sign-off: only on a proposal that was signed. */}
+        {signed && (
         <View style={s.signWrap} wrap={false}>
           <View style={s.signBox}>
             <Text style={s.signTitle}>Client</Text>
@@ -208,6 +217,7 @@ export function SowDocument({ data }: { data: SowPdfData }) {
             <Text style={[s.signField, { marginTop: 10 }]}>Date: {fmtDate(data.issueDate)}</Text>
           </View>
         </View>
+        )}
 
         {data.signature && (
           <Text style={{ marginTop: 8, fontSize: 8, color: '#555555' }}>

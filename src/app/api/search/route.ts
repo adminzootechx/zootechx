@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { prisma } from '@/lib/db';
 import { getCurrentUser } from '@/lib/session';
-import { can, scopeFilter } from '@/lib/rbac';
+import { can, canRevealCredential, scopeFilter } from '@/lib/rbac';
 
 export const dynamic = 'force-dynamic';
 
@@ -148,7 +148,8 @@ export async function GET(req: NextRequest) {
           select: { id: true, name: true, category: true, environment: true },
         })
         .then((rows) => {
-          rows.forEach((r) =>
+          // Only the secrets this person has been given.
+          rows.filter((r) => canRevealCredential(user, r.id)).forEach((r) =>
             results.push({
               id: r.id,
               type: 'credential',

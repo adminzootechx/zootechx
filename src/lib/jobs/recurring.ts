@@ -96,7 +96,7 @@ export async function runRecurringInvoices(): Promise<{
           title: `Retainer invoice ready for approval`,
           body: `${invoice.number} for ${schedule.client.name} was generated and is waiting for approval.`,
           linkUrl: `/invoices/${invoice.id}`,
-          roles: ['SUPER_ADMIN', 'SUB_ADMIN'],
+          roles: ['SUPER_ADMIN', 'ACCOUNTS'],
         });
       }
 

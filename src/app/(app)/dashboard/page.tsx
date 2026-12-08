@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
 import { requireAuth } from '@/lib/session';
 import { PageHeader } from '@/components/layout/app-shell';
 import { DASHBOARD_TITLES } from '@/components/layout/nav-config';
@@ -19,9 +20,11 @@ export const metadata: Metadata = { title: 'Dashboard' };
  */
 export default async function DashboardPage() {
   const user = await requireAuth();
+  // Accounts works only in invoices.
+  if (user.role === 'ACCOUNTS') redirect('/invoices');
   const copy = DASHBOARD_TITLES[user.role];
 
-  const admin = user.role === 'SUPER_ADMIN' || user.role === 'SUB_ADMIN';
+  const admin = user.role === 'SUPER_ADMIN';
 
   // Resolved here rather than in the browser: the dashboard is server-rendered,
   // and a clock read on both sides gives two different answers near the hour.

@@ -19,17 +19,16 @@ describe('to-dos are private to each person', () => {
     });
   }
 
-  for (const role of ['SUPER_ADMIN', 'SUB_ADMIN'] as const) {
-    it(`lets ${role} see and assign everyone's`, () => {
-      expect(scopeFilter(actor(role), 'task')).toEqual({});
-      expect(can(actor(role), 'task', 'assign')).toBe(true);
-    });
-  }
+  it(`lets the Super Admin see and assign everyone's`, () => {
+    expect(scopeFilter(actor('SUPER_ADMIN'), 'task')).toEqual({});
+    expect(can(actor('SUPER_ADMIN'), 'task', 'assign')).toBe(true);
+  });
 });
 
 describe('editing and removing team members', () => {
-  it('lets a Sub admin remove people', () => {
-    expect(can(actor('SUB_ADMIN'), 'user', 'delete')).toBe(true);
+  it('lets only the Super Admin remove people', () => {
+    expect(can(actor('SUPER_ADMIN'), 'user', 'delete')).toBe(true);
+    expect(can(actor('SUB_ADMIN'), 'user', 'delete')).toBe(false);
   });
 
   it('never lets a Sub admin hand out, or reach, an admin role', () => {

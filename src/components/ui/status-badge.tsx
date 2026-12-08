@@ -38,7 +38,10 @@ const VARIANTS: Record<string, BadgeProps['variant']> = {
 };
 
 export function StatusBadge({ status, className }: { status: string; className?: string }) {
-  const label = status.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+  // A lead marked Won is one that became a client; Won is no longer a stage.
+  const label = status === 'WON'
+    ? 'Converted'
+    : status.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
   return (
     <Badge variant={VARIANTS[status] ?? 'secondary'} className={className}>
       {label}
