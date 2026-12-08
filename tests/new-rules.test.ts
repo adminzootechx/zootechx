@@ -34,3 +34,26 @@ describe('other currencies', () => {
     expect(amountInWords(1000n, 'EUR')).toBe('EUR Ten Only');
   });
 });
+
+describe('password reset links', () => {
+  process.env.AUTH_SECRET ??= 'test-secret';
+  it('works for the account and password it was made for', async () => {
+    const { createResetToken, isResetTokenValid } = await import('@/lib/password-reset');
+    expect(isResetTokenValid(createResetToken('user1', 'hash-a'), 'hash-a')).toBe(true);
+  });
+  it('stops working once the password changes', async () => {
+    const { createResetToken, isResetTokenValid } = await import('@/lib/password-reset');
+    expect(isResetTokenValid(createResetToken('user1', 'hash-a'), 'hash-b')).toBe(false);
+  });
+  it('expires after an hour', async () => {
+    const { createResetToken, isResetTokenValid, RESET_VALID_MS } = await import('@/lib/password-reset');
+    expect(isResetTokenValid(createResetToken('user1', 'hash-a', Date.now() - RESET_VALID_MS - 1000), 'hash-a')).toBe(false);
+  });
+  it('rejects a changed token', async () => {
+    const { createResetToken, isResetTokenValid } = await import('@/lib/password-reset');
+    const t = createResetToken('user1', 'hash-a');
+    const forged = Buffer.from(Buffer.from(t, 'base64url').toString().replace('user1', 'admin')).toString('base64url');
+    expect(isResetTokenValid(forged, 'hash-a')).toBe(false);
+    expect(isResetTokenValid('nonsense', 'hash-a')).toBe(false);
+  });
+});

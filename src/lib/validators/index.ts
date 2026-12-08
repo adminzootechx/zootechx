@@ -329,6 +329,16 @@ export const changePasswordSchema = z.object({
     path: ['newPassword'],
   });
 
+/** Choosing a password from an emailed reset link. */
+export const resetPasswordSchema = z.object({
+  token: z.string().min(10),
+  newPassword: z.string({ required_error: 'Choose a new password' }).min(8, 'At least 8 characters'),
+  confirmPassword: z.string({ required_error: 'Type the new password again' }),
+}).refine((v) => v.newPassword === v.confirmPassword, {
+  message: 'These do not match',
+  path: ['confirmPassword'],
+});
+
 export const userSchema = z.object({
   name: z.string({ required_error: 'Give their full name' }).min(2, 'Give their full name').max(120),
   email: z.string({ required_error: 'An email address is required' }).email('That is not a valid email address'),
