@@ -13,7 +13,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import { useToast } from '@/components/ui/toast';
-import { LEAVE_TYPES, dayCount, isDay } from '@/lib/attendance';
+import { APPLY_LEAVE_TYPES, LEAVE_TYPES, dayCount, isDay } from '@/lib/attendance';
 import {
   applyLeaveAction, cancelLeaveAction, decideLeaveAction,
 } from '@/server/actions/attendance';
@@ -78,34 +78,34 @@ export function ApplyLeave({ today }: { today: string }) {
           <form onSubmit={submit} className="space-y-3">
             <div className="space-y-1.5">
               <Label>Type</Label>
-              <Select value={form.type} onValueChange={(v) => set({ type: v })}>
+              <Select value={form.type} onValueChange={(v) => set({ type: v, ...(v === 'HALF_DAY' ? { to: form.from } : {}) })}>
                 <SelectTrigger aria-label="Type of leave"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  {Object.entries(LEAVE_TYPES).map(([key, label]) => (
-                    <SelectItem key={key} value={key}>{label}</SelectItem>
+                  {APPLY_LEAVE_TYPES.map((key) => (
+                    <SelectItem key={key} value={key}>{LEAVE_TYPES[key]}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className={form.type === 'HALF_DAY' ? 'space-y-3' : 'grid gap-3 sm:grid-cols-2'}>
               <div className="space-y-1.5">
-                <Label htmlFor="l-from">First day</Label>
+                <Label htmlFor="l-from">{form.type === 'HALF_DAY' ? 'Day' : 'First day'}</Label>
                 <Input
                   id="l-from" type="date" required value={form.from}
                   onChange={(e) =>
-                    set({ from: e.target.value, to: form.to < e.target.value ? e.target.value : form.to })
+                    set({ from: e.target.value, to: form.type === 'HALF_DAY' || form.to < e.target.value ? e.target.value : form.to })
                   }
                 />
               </div>
-              <div className="space-y-1.5">
+              {form.type !== 'HALF_DAY' && <div className="space-y-1.5">
                 <Label htmlFor="l-to">Last day</Label>
                 <Input
                   id="l-to" type="date" required min={form.from} value={form.to}
                   onChange={(e) => set({ to: e.target.value })}
                 />
-              </div>
+              </div>}
             </div>
-            {days !== null && (
+            {days !== null && form.type !== 'HALF_DAY' && (
               <p className="text-xs text-muted-foreground">
                 {days} calendar day{days === 1 ? '' : 's'}
               </p>

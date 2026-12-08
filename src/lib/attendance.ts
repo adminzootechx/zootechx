@@ -9,9 +9,16 @@ export const LEAVE_TYPES = {
   SICK: 'Sick leave',
   EARNED: 'Earned leave',
   UNPAID: 'Unpaid leave',
+  HALF_DAY: 'Half day',
 } as const;
 
 export type LeaveTypeKey = keyof typeof LEAVE_TYPES;
+
+/**
+ * The types a new request may use. Earned and Unpaid are retired but stay in
+ * LEAVE_TYPES so older requests still show their label.
+ */
+export const APPLY_LEAVE_TYPES: LeaveTypeKey[] = ['CASUAL', 'SICK', 'HALF_DAY'];
 
 export const MAX_LEAVE_DAYS = 90;
 

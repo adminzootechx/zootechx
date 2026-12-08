@@ -1536,6 +1536,7 @@ enum LeaveType {
   SICK
   EARNED
   UNPAID
+  HALF_DAY
 }
 
 enum LeaveStatus {

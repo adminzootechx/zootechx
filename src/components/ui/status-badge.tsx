@@ -17,7 +17,7 @@ const VARIANTS: Record<string, BadgeProps['variant']> = {
   LOST: 'destructive', DORMANT: 'muted',
   // SOW
   VIEWED: 'secondary', SIGNED: 'success', ACCEPTED: 'success',
-  REJECTED: 'destructive', TO_REVIEW: 'warning', EXPIRED: 'muted', REVOKED: 'destructive',
+  REJECTED: 'destructive', TO_REVIEW: 'warning', READY_TO_SEND: 'default', EXPIRED: 'muted', REVOKED: 'destructive',
   // Project / Milestone
   PLANNING: 'secondary', IN_PROGRESS: 'default', ON_HOLD: 'warning',
   QA: 'warning', DELIVERED: 'success', CLOSED: 'muted',
@@ -41,6 +41,8 @@ export function StatusBadge({ status, className }: { status: string; className?:
   // A lead marked Won is one that became a client; Won is no longer a stage.
   const label = status === 'WON'
     ? 'Converted'
+    : status === 'READY_TO_SEND'
+    ? 'Ready to send'
     : status.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
   return (
     <Badge variant={VARIANTS[status] ?? 'secondary'} className={className}>

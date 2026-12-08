@@ -8,9 +8,9 @@ describe('proposal status label', () => {
     expect(sowStatusKey('DRAFT', 'REJECTED')).toBe('REJECTED');
   });
 
-  it('stays Draft when the admin wrote it, so there was no review', () => {
-    expect(sowStatusKey('DRAFT', null)).toBe('DRAFT');
-    expect(sowStatusKey('DRAFT', undefined)).toBe('DRAFT');
+  it('reads Ready to send when the admin wrote it, so there was no review', () => {
+    expect(sowStatusKey('DRAFT', null)).toBe('READY_TO_SEND');
+    expect(sowStatusKey('DRAFT', undefined)).toBe('READY_TO_SEND');
   });
 
   it('shows the sending stage once it has gone to the client', () => {

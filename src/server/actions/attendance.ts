@@ -8,7 +8,7 @@ import { notify } from '@/lib/notifications';
 import { requireContextUser } from '@/lib/attendance-server';
 import { todayInIndia } from '@/lib/todo';
 import {
-  LEAVE_TYPES, MAX_LEAVE_DAYS, dayCount, dayLabel, fromDbDay, isDay, mayActOn, toDbDay,
+  APPLY_LEAVE_TYPES, MAX_LEAVE_DAYS, dayCount, dayLabel, fromDbDay, isDay, mayActOn, toDbDay,
   type LeaveTypeKey,
 } from '@/lib/attendance';
 import type { ActionResult } from './billing';
@@ -146,9 +146,14 @@ export async function applyLeaveAction(input: {
       return { ok: false, error: 'Admins approve leave; they do not apply for it.' };
     }
 
-    if (!Object.hasOwn(LEAVE_TYPES, input.type)) return { ok: false, error: 'Choose a type of leave.' };
+    if (!APPLY_LEAVE_TYPES.includes(input.type as LeaveTypeKey)) {
+      return { ok: false, error: 'Choose a type of leave.' };
+    }
     if (!isDay(input.from) || !isDay(input.to)) return { ok: false, error: 'Choose both dates.' };
     if (input.to < input.from) return { ok: false, error: 'The last day is before the first day.' };
+    if (input.type === 'HALF_DAY' && input.to !== input.from) {
+      return { ok: false, error: 'A half day covers a single day.' };
+    }
     const days = dayCount(input.from, input.to);
     if (days > MAX_LEAVE_DAYS) {
       return { ok: false, error: `Apply for ${MAX_LEAVE_DAYS} days or fewer at a time.` };
