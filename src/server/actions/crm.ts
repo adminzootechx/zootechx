@@ -898,12 +898,12 @@ export async function createProgressLogAction(raw: unknown): Promise<ActionResul
       },
       create: {
         projectId: d.projectId, authorId: user.id, logDate,
-        hoursSpent: d.hoursSpent, summary: d.summary,
+        hoursSpent: d.hoursSpent ?? 0, summary: d.summary,
         blockers: d.blockers, nextSteps: d.nextSteps,
         clientVisible: d.clientVisible,
       },
       update: {
-        hoursSpent: d.hoursSpent, summary: d.summary,
+        summary: d.summary,
         blockers: d.blockers, nextSteps: d.nextSteps,
         clientVisible: d.clientVisible,
       },

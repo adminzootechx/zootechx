@@ -5,6 +5,8 @@ import { Menu, X } from 'lucide-react';
 import { Sidebar } from './sidebar';
 import { GlobalSearch } from './global-search';
 import { NotificationBell } from './notification-bell';
+import { TimesheetReminder } from './timesheet-reminder';
+import { can } from '@/lib/rbac';
 import { UserMenu } from './user-menu';
 import { ThemeToggle } from './theme-toggle';
 import { QuickActions } from './quick-actions';
@@ -77,6 +79,7 @@ export function AppShell({
             <QuickActions role={user.role} grants={user.grants} disabled={user.disabled} />
             <ThemeToggle />
             <NotificationBell />
+            {can(user, 'timesheet', 'create') && <TimesheetReminder />}
             <UserMenu name={user.name} email={user.email} role={user.role} />
           </div>
         </header>

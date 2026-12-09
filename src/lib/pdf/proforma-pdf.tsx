@@ -2,7 +2,7 @@ import React from 'react';
 import { Document, Image, Page, StyleSheet, Text, View } from '@react-pdf/renderer';
 import { amountInWords, formatAmount, toMinor } from '@/lib/billing/money';
 import type { InvoicePdfData } from './invoice-pdf';
-import { Letterhead, SIGNATURE } from './letterhead';
+import { Letterhead, SIGNATORY } from './letterhead';
 
 const s = StyleSheet.create({
   page: { paddingTop: 166, paddingHorizontal: 24, paddingBottom: 100, fontFamily: 'Times-Roman', fontSize: 11 },
@@ -79,7 +79,7 @@ export function ProformaDocument({ data }: { data: InvoicePdfData }) {
             </View>)}
           </View>
           <View style={[s.cell, { width: '35.5%', alignItems: 'center', justifyContent: 'center' }]}>
-            <Image src={SIGNATURE} style={{ width: 62, height: 50, marginBottom: 8 }} />
+            <Text style={{ fontSize: 10, marginTop: 18, marginBottom: 8 }}>{SIGNATORY}</Text>
             <Text style={s.bold}>Authorised Signatory</Text>
           </View>
         </View>

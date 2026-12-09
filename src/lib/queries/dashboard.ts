@@ -192,9 +192,9 @@ export async function getDeveloperDashboard(user: CurrentUser) {
       include: { project: { select: { name: true } } },
     }),
     prisma.progressLog.findFirst({ where: { authorId: user.id, logDate: today } }),
-    prisma.progressLog.aggregate({
-      where: { authorId: user.id, logDate: { gte: new Date(today.getTime() - 7 * 86_400_000) } },
-      _sum: { hoursSpent: true },
+    prisma.timesheetEntry.aggregate({
+      where: { userId: user.id, date: { gte: new Date(today.getTime() - 7 * 86_400_000) } },
+      _sum: { hours: true },
     }),
   ]);
 
@@ -203,7 +203,7 @@ export async function getDeveloperDashboard(user: CurrentUser) {
     openTodos,
     tasks,
     hasLoggedToday: Boolean(loggedToday),
-    weekHours: Number(weekHours._sum.hoursSpent ?? 0),
+    weekHours: Number(weekHours._sum.hours ?? 0),
     activeProjects: projects.length,
   };
 }
@@ -315,8 +315,8 @@ export async function getDepartmentPanels() {
     prisma.task.groupBy({
       by: ['assigneeId'], where: { status: { notIn: ['DONE', 'CANCELLED'] } }, _count: true,
     }),
-    prisma.progressLog.groupBy({
-      by: ['authorId'], where: { logDate: { gte: weekAgo } }, _sum: { hoursSpent: true },
+    prisma.timesheetEntry.groupBy({
+      by: ['userId'], where: { date: { gte: weekAgo } }, _sum: { hours: true },
     }),
     prisma.progressLog.findMany({
       where: { logDate: today }, select: { authorId: true },
@@ -362,7 +362,7 @@ export async function getDepartmentPanels() {
         ? Math.round(mine.reduce((a, m) => a + m.project.progressPct, 0) / mine.length)
         : 0,
       openTodos: count(openTodos, 'assigneeId', u.id),
-      weekHours: Number(weekHours.find((h) => h.authorId === u.id)?._sum.hoursSpent ?? 0),
+      weekHours: Number(weekHours.find((h) => h.userId === u.id)?._sum.hours ?? 0),
       loggedToday: todayAuthors.has(u.id),
     };
   });

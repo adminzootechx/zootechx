@@ -3,7 +3,7 @@ import {
   Document, Page, Text, View, Image, StyleSheet, renderToBuffer,
 } from '@react-pdf/renderer';
 import type { ParsedSection } from '@/lib/sow/parse';
-import { PROPOSAL, ProposalStationery, SIGNATURE } from './letterhead';
+import { PROPOSAL, ProposalStationery, SIGNATORY } from './letterhead';
 import { cleanInline, columnWeights, toBlocks, type Block } from '@/lib/sow/format';
 
 /**
@@ -73,6 +73,7 @@ const s = StyleSheet.create({
   signMark: { height: 30, justifyContent: 'flex-end', paddingBottom: 2 },
   signTyped: { fontFamily: 'Times-Italic', fontSize: 16, color: '#1a237e' },
   signDrawn: { height: 28, objectFit: 'contain', objectPosition: 'left bottom' },
+  signName: { fontSize: 11 },
 });
 
 export interface SowPdfData {
@@ -210,7 +211,7 @@ export function SowDocument({ data }: { data: SowPdfData }) {
             </View>
             <Text style={{ fontSize: 9.5 }}>Signature:</Text>
             <View style={s.signMark}>
-              <Image src={SIGNATURE} style={s.signDrawn} />
+              <Text style={s.signName}>{SIGNATORY}</Text>
             </View>
             <View style={s.signLine} />
             <Text style={[s.signField, { marginTop: 10 }]}>Date: {fmtDate(data.issueDate)}</Text>

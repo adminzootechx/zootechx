@@ -72,9 +72,12 @@ export function NotificationBell() {
 
     void tick();
     const id = setInterval(tick, 30_000);
+    const refresh = () => void tick();
+    window.addEventListener('notifications:refresh', refresh);
     return () => {
       cancelled = true;
       clearInterval(id);
+      window.removeEventListener('notifications:refresh', refresh);
     };
   }, [load]);
 

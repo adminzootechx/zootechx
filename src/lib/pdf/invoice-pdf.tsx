@@ -6,7 +6,7 @@ import {
 import { amountInWords, formatAmount, toMinor } from '@/lib/billing/money';
 import { type TaxTreatment } from '@/lib/billing/gst';
 import { printableTerms } from '@/lib/billing/terms';
-import { CONTENT, Letterhead, SIGNATURE } from './letterhead';
+import { CONTENT, Letterhead, SIGNATORY } from './letterhead';
 
 /**
  * ZootechX invoice.
@@ -67,7 +67,7 @@ const s = StyleSheet.create({
   },
   payLeft: { flex: 1, padding: 5, borderRightWidth: 1, borderRightColor: BORDER },
   payRight: { width: 166, padding: 5, alignItems: 'center' },
-  signature: { width: 60, height: 48, marginTop: 4 },
+  signature: { fontSize: 10, marginTop: 18, marginBottom: 4 },
   payRow: { flexDirection: 'row', marginBottom: 1.5 },
   payLabel: { width: 74 },
   bold: { fontFamily: 'Helvetica-Bold' },
@@ -304,7 +304,7 @@ export function InvoiceDocument({ data }: { data: InvoicePdfData }) {
               <Text style={[s.bold, { fontSize: 10 }]}>
                 {data.company.tradeName || data.company.legalName}
               </Text>
-              <Image src={SIGNATURE} style={s.signature} />
+              <Text style={s.signature}>{SIGNATORY}</Text>
               <Text style={s.bold}>Authorised Signatory</Text>
             </View>
           </View>

@@ -96,7 +96,6 @@ export default async function ProgressLogsPage({
                   <TableHead className="w-48">Project</TableHead>
                   <TableHead>Work completed</TableHead>
                   <TableHead className="w-32">Date</TableHead>
-                  <TableHead className="w-32 text-right">Hours worked</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -124,9 +123,6 @@ export default async function ProgressLogsPage({
                     </TableCell>
                     <TableCell data-label="Date" className="whitespace-nowrap sm:align-top">
                       {formatDate(log.logDate)}
-                    </TableCell>
-                    <TableCell data-label="Hours worked" className="tabular sm:text-right sm:align-top">
-                      {Number(log.hoursSpent)} h
                     </TableCell>
                   </ClickableRow>
                 ))}

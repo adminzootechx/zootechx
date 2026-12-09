@@ -22,7 +22,6 @@ export function ProgressLogForm({ projects }: { projects: Array<{ id: string; na
   const [form, setForm] = useState({
     projectId: projects[0]?.id ?? '',
     logDate: new Date().toISOString().slice(0, 10),
-    hoursSpent: '8',
     summary: '',
     blockers: '',
     nextSteps: '',
@@ -33,7 +32,6 @@ export function ProgressLogForm({ projects }: { projects: Array<{ id: string; na
     startTransition(async () => {
       const res = await createProgressLogAction({
         ...form,
-        hoursSpent: Number(form.hoursSpent),
         blockers: form.blockers || undefined,
         nextSteps: form.nextSteps || undefined,
       });
@@ -59,8 +57,8 @@ export function ProgressLogForm({ projects }: { projects: Array<{ id: string; na
   return (
     <Card className="max-w-2xl">
       <CardContent className="space-y-4 p-5">
-        <div className="grid gap-4 sm:grid-cols-3">
-          <div className="space-y-1.5 sm:col-span-2">
+        <div className="grid gap-4">
+          <div className="space-y-1.5">
             <Label>Project</Label>
             <Select value={form.projectId} onValueChange={(v) => setForm({ ...form, projectId: v })}>
               <SelectTrigger><SelectValue /></SelectTrigger>
@@ -70,15 +68,6 @@ export function ProgressLogForm({ projects }: { projects: Array<{ id: string; na
                 ))}
               </SelectContent>
             </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="hours">Hours</Label>
-            <Input
-              id="hours" type="number" step="0.5" min="0" max="24"
-              value={form.hoursSpent}
-              onChange={(e) => setForm({ ...form, hoursSpent: e.target.value })}
-              className="tabular"
-            />
           </div>
         </div>
 

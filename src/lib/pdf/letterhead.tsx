@@ -35,7 +35,8 @@ export const LOGO = asset('logo.png');
 export const WAVE = asset('wave.png');
 // Cropped to its ink so it can sit flush in the page's top-right corner.
 export const SOW_CORNER = asset('sow-corner-flush.png');
-export const SIGNATURE = asset('signature.png');
+/** Printed where a drawn signature used to go. */
+export const SIGNATORY = 'Binoli Shah';
 
 export interface StationeryCompany {
   legalName?: string;
