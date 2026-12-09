@@ -6,11 +6,10 @@ import { requirePagePermission } from '@/lib/session';
 import { can, scopeFilter } from '@/lib/rbac';
 import { PageHeader } from '@/components/layout/app-shell';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { dayLabel, fromDbDay, toDbDay } from '@/lib/attendance';
 import { shiftDay, todayInIndia } from '@/lib/todo';
 import { staffOnly } from '@/lib/attendance-server';
-import { AddEntry, DeleteEntry, TimesheetPersonFilter } from './controls';
+import { AddEntry, DeleteEntry, ExportCsv, TimesheetPersonFilter } from './controls';
 
 export const metadata: Metadata = { title: 'Timesheet' };
 
@@ -20,7 +19,15 @@ function weekStart(day: string): string {
   return shiftDay(day, -dow);
 }
 
-const hourLabel = (h: number) => `${String(h).padStart(2, '0')}:00`;
+/** Minutes after midnight as HH:MM, capped at 24:00. */
+const timeLabel = (mins: number) => {
+  const m = Math.min(24 * 60, Math.round(mins));
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+};
+const endMinutes = (e: { startHour: number; hours: unknown }) => e.startHour * 60 + Number(e.hours) * 60;
+const fmtHours = (h: number) => h.toLocaleString('en-IN', { minimumFractionDigits: 1, maximumFractionDigits: 2 });
+/** Spreadsheet-style cell: gridlines on every side. */
+const cellCls = 'border border-border px-3 py-2';
 
 export default async function TimesheetPage({
   searchParams,
@@ -66,6 +73,10 @@ export default async function TimesheetPage({
   ]);
 
   const days = Array.from({ length: 7 }, (_, i) => shiftDay(start, i));
+  // The person column only matters when the list can hold more than one person.
+  const showPerson = seesAll && !person;
+  // Columns before Hours: Date, [Person], Start, End.
+  const hoursCol = showPerson ? 4 : 3;
   const qs = (week: string) => `/timesheet?week=${week}${person ? `&person=${person}` : ''}`;
 
   return (
@@ -109,99 +120,102 @@ export default async function TimesheetPage({
                       {toDbDay(day).toLocaleDateString('en-IN', { weekday: 'short', timeZone: 'UTC' })}
                     </span>
                     <span className="text-lg font-semibold">{Number(day.slice(8))}</span>
+                    <span className="text-xs tabular text-muted-foreground">{hours > 0 ? `${fmtHours(hours)} h` : '—'}</span>
                   </a>
                 );
               })}
             </div>
 
 
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
                 <h2 className="text-lg font-semibold">Entries</h2>
+                <ExportCsv
+                  filename={`timesheet-${start}.csv`}
+                  rows={entries.map((e) => ({
+                    date: fromDbDay(e.date),
+                    person: e.user.name,
+                    start: timeLabel(e.startHour * 60),
+                    end: timeLabel(endMinutes(e)),
+                    hours: fmtHours(Number(e.hours)),
+                    project: e.project?.name ?? '',
+                    work: e.description,
+                  }))}
+                />
               </div>
 
-              {worked.length === 0 && (
+              {worked.length === 0 ? (
                 <div className="rounded-xl border border-dashed bg-card px-4 py-14 text-center text-sm text-muted-foreground">
                   No hours logged this week.
                 </div>
+              ) : (
+                <div className="overflow-x-auto rounded-xl border bg-card scrollbar-thin">
+                  <table className="w-full min-w-[760px] border-collapse text-sm">
+                    <thead className="bg-muted/60">
+                      <tr className="text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                        <th className={`${cellCls} w-36`}>Date</th>
+                        {showPerson && <th className={`${cellCls} w-36`}>Person</th>}
+                        <th className={`${cellCls} w-20`}>Start</th>
+                        <th className={`${cellCls} w-20`}>End</th>
+                        <th className={`${cellCls} w-20 text-right`}>Hours</th>
+                        <th className={`${cellCls} w-44`}>Project</th>
+                        <th className={cellCls}>Work done</th>
+                        <th className={`${cellCls} w-12`}><span className="sr-only">Delete</span></th>
+                      </tr>
+                    </thead>
+                    {worked.map((day) => {
+                      const rows = entries.filter((e) => fromDbDay(e.date) === day);
+                      const dayTotal = rows.reduce((sum, e) => sum + Number(e.hours), 0);
+                      return (
+                        <tbody key={day} id={`day-${day}`} className="scroll-mt-24">
+                          {rows.map((e, i) => (
+                            <tr key={e.id} className="group align-top hover:bg-muted/30">
+                              {i === 0 && (
+                                <td rowSpan={rows.length} className={`${cellCls} bg-muted/20 font-medium whitespace-nowrap`}>
+                                  {dayLabel(day, true)}
+                                </td>
+                              )}
+                              {showPerson && <td className={`${cellCls} whitespace-nowrap font-medium`}>{e.user.name}</td>}
+                              <td className={`${cellCls} font-mono tabular whitespace-nowrap`}>{timeLabel(e.startHour * 60)}</td>
+                              <td className={`${cellCls} font-mono tabular whitespace-nowrap`}>{timeLabel(endMinutes(e))}</td>
+                              <td className={`${cellCls} text-right font-mono tabular`}>{fmtHours(Number(e.hours))}</td>
+                              <td className={cellCls}>{e.project?.name ?? <span className="text-muted-foreground">—</span>}</td>
+                              <td className={`${cellCls} break-words leading-relaxed`}>{e.description}</td>
+                              <td className={`${cellCls} text-center`}>
+                                {(seesAll || e.userId === user.id) && (
+                                  <div className="opacity-60 transition-opacity group-hover:opacity-100">
+                                    <DeleteEntry id={e.id} />
+                                  </div>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                          <tr className="bg-muted/40 text-xs font-semibold">
+                            <td colSpan={hoursCol} className={`${cellCls} text-right uppercase tracking-wide text-muted-foreground`}>
+                              Day total
+                            </td>
+                            <td className={`${cellCls} text-right font-mono tabular text-sm`}>{fmtHours(dayTotal)}</td>
+                            <td colSpan={3} className={cellCls} />
+                          </tr>
+                        </tbody>
+                      );
+                    })}
+                    <tfoot>
+                      <tr className="bg-muted/70 font-semibold">
+                        <td colSpan={hoursCol} className={`${cellCls} text-right uppercase tracking-wide`}>Week total</td>
+                        <td className={`${cellCls} text-right font-mono tabular`}>
+                          {fmtHours(perDay.reduce((sum, d) => sum + d.hours, 0))}
+                        </td>
+                        <td colSpan={3} className={cellCls} />
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
               )}
-
-              {worked.map((day) => {
-                const rows = entries.filter((e) => fromDbDay(e.date) === day);
-                return (
-                  <Card key={day} id={`day-${day}`} className="scroll-mt-24 overflow-hidden">
-                    <div className="flex items-center justify-between border-b bg-muted/40 px-5 py-3">
-                      <p className="font-semibold">{dayLabel(day, true)}</p>
-                      {seesAll && !person && (
-                        <span className="text-xs text-muted-foreground">
-                          {(() => { const n = new Set(rows.map((e) => e.userId)).size; return `${n} ${n === 1 ? 'person' : 'people'}`; })()}
-                        </span>
-                      )}
-                    </div>
-                    {seesAll && !person ? (
-                      <div className="divide-y">
-                        {Object.values(rows.reduce<Record<string, typeof rows>>((acc, e) => {
-                          (acc[e.userId] ??= []).push(e);
-                          return acc;
-                        }, {})).map((mine) => (
-                          <details key={mine[0].userId} className="group/p">
-                            <summary className="flex cursor-pointer list-none items-center gap-3 px-5 py-3 hover:bg-muted/40">
-                              <ChevronRight className="h-4 w-4 text-muted-foreground transition-transform group-open/p:rotate-90" />
-                              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold">
-                                {mine[0].user.name.slice(0, 1).toUpperCase()}
-                              </span>
-                              <span className="font-medium">{mine[0].user.name}</span>
-                              <span className="text-xs text-muted-foreground">
-                                {mine.length} {mine.length === 1 ? 'entry' : 'entries'}
-                              </span>
-                            </summary>
-                            <EntryList rows={mine} canDelete={() => true} indent />
-                          </details>
-                        ))}
-                      </div>
-                    ) : (
-                      <EntryList rows={rows} canDelete={(e) => seesAll || e.userId === user.id} />
-                    )}
-                  </Card>
-                );
-              })}
             </div>
           </div>
         );
       })()}
     </>
-  );
-}
-
-type Row = {
-  id: string; userId: string; startHour: number; hours: unknown; description: string;
-  project: { name: string } | null;
-};
-
-/** One person's entries for a day: time on the left, the work beside it. */
-function EntryList({ rows, canDelete, indent }: { rows: Row[]; canDelete: (e: Row) => boolean; indent?: boolean }) {
-  return (
-    <ul className={indent ? 'divide-y border-t' : 'divide-y'}>
-      {rows.map((e) => (
-        <li key={e.id} className={`group flex items-start gap-4 px-5 py-3 ${indent ? 'pl-14' : ''}`}>
-          <div className="w-28 shrink-0">
-            <p className="font-mono text-sm tabular">
-              {hourLabel(e.startHour)} – {hourLabel(Math.min(24, e.startHour + Math.ceil(Number(e.hours))))}
-            </p>
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="break-words leading-relaxed">{e.description}</p>
-            {e.project && (
-              <span className="mt-1.5 inline-block rounded-md bg-muted px-2 py-0.5 text-xs font-medium">{e.project.name}</span>
-            )}
-          </div>
-          {canDelete(e) && (
-            <div className="shrink-0 opacity-60 transition-opacity group-hover:opacity-100">
-              <DeleteEntry id={e.id} />
-            </div>
-          )}
-        </li>
-      ))}
-    </ul>
   );
 }
