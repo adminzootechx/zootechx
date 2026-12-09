@@ -32,8 +32,15 @@ import { stateNameFromCode } from '@/lib/billing/gst';
 
 const SHARE_LINK_DAYS = 30;
 
-function nextNumber(count: number): string {
-  return `SOW/${new Date().getFullYear()}/${String(count + 1).padStart(4, '0')}`;
+/**
+ * Next free proposal number for this year. Based on the highest number in use,
+ * not the row count: counting breaks as soon as any proposal is deleted.
+ */
+async function nextNumber(): Promise<string> {
+  const prefix = `SOW/${new Date().getFullYear()}/`;
+  const rows = await prisma.sow.findMany({ where: { number: { startsWith: prefix } }, select: { number: true } });
+  const max = rows.reduce((m, r) => Math.max(m, Number(r.number.slice(prefix.length)) || 0), 0);
+  return `${prefix}${String(max + 1).padStart(4, '0')}`;
 }
 
 /**
@@ -196,11 +203,9 @@ export async function createSowAction(raw: unknown): Promise<ActionResult<{ id: 
     const user = await requirePermission('sow', 'create');
     const partyError = await assertParty(user, parsed.data);
     if (partyError) return { ok: false, error: partyError };
-    const count = await prisma.sow.count();
-
     const sow = await prisma.sow.create({
       data: {
-        number: nextNumber(count),
+        number: await nextNumber(),
         reviewStatus: reviewOnCreate(user.role),
         title: parsed.data.title,
         clientId: parsed.data.clientId,
@@ -628,10 +633,9 @@ export async function createSowFromTextAction(input: {
     // client portal, which read it directly.
     const scope = scopeFrom(parsed.sections, title);
 
-    const count = await prisma.sow.count();
     const sow = await prisma.sow.create({
       data: {
-        number: nextNumber(count),
+        number: await nextNumber(),
         reviewStatus: reviewOnCreate(user.role),
         title,
         clientId: input.clientId,
