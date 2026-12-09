@@ -5,7 +5,6 @@ import {
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Progress } from '@/components/ui/misc';
 import { Avatar, AvatarFallback } from '@/components/ui/misc';
 import { formatMoney } from '@/lib/billing/money';
 import { cn, initials } from '@/lib/utils';
@@ -103,7 +102,6 @@ function SoftwarePanel({ data }: { data: Data['software'] }) {
           <Metric
             icon={FolderKanban}
             label={`${person.projects} project${person.projects === 1 ? '' : 's'}`}
-            detail={person.projects > 0 ? `${person.avgProgress}% avg` : undefined}
           />
           <Metric
             icon={ListTodo}
@@ -116,9 +114,6 @@ function SoftwarePanel({ data }: { data: Data['software'] }) {
               <PenLine className="mr-1 h-2.5 w-2.5" />
               no log today
             </Badge>
-          )}
-          {person.projects > 0 && (
-            <Progress value={person.avgProgress} className="mt-1.5 h-1" />
           )}
         </PersonRow>
       ))}

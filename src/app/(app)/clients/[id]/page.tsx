@@ -12,7 +12,6 @@ import { Badge } from '@/components/ui/badge';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { sowStatusKey } from '@/lib/sow/status';
 import { invoiceStatusKey } from '@/lib/billing/status';
-import { Progress } from '@/components/ui/misc';
 import { formatMoney, toMinor, toNumber } from '@/lib/billing/money';
 import { formatDate } from '@/lib/utils';
 import { NewInvoiceButton } from '../../invoices/new-invoice-button';
@@ -154,13 +153,12 @@ export default async function ClientDetail({ params }: { params: Promise<{ id: s
                   {client.projects.map((p) => (
                     <li key={p.id}>
                       <Link href={`/projects/${p.id}`} className="block group">
-                        <div className="mb-1.5 flex items-center gap-2">
+                        <div className="flex items-center gap-2">
                           <span className="min-w-0 flex-1 truncate text-sm font-medium group-hover:underline">
                             {p.name}
                           </span>
                           <StatusBadge status={p.status} />
                         </div>
-                        <Progress value={p.progressPct} className="h-1.5" />
                       </Link>
                     </li>
                   ))}

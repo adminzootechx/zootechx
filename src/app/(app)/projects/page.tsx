@@ -12,8 +12,6 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Clickable } from '@/components/ui/clickable-row';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { PROJECT_TEAM_ROLES } from '@/lib/project-edit';
-import { Progress } from '@/components/ui/misc';
-import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Pagination } from '@/components/ui/pagination';
 import { formatDate, paginate, pageCount } from '@/lib/utils';
@@ -149,14 +147,9 @@ export default async function ProjectsPage({
                     <StatusBadge status={p.status} />
                   </div>
 
-                  <div className="mb-1.5 flex items-center justify-between text-xs text-muted-foreground">
-                    <span>{p.code}</span>
-                    <span className="font-medium tabular">{p.progressPct}%</span>
-                  </div>
-                  <Progress value={p.progressPct} className="mb-3 h-1.5" />
+                  <p className="mb-3 text-xs text-muted-foreground">{p.code}</p>
 
                   <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                    <Badge variant="muted">{p._count.milestones} milestones</Badge>
                     <StatusBadge status={p.priority} />
                   </div>
 

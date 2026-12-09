@@ -12,7 +12,6 @@ import { sowStatusKey } from '@/lib/sow/status';
 import { DeleteRecordButton } from '@/components/delete-record-button';
 import { sowDeleteBlock } from '@/lib/delete-rules';
 import { Badge } from '@/components/ui/badge';
-import { Progress } from '@/components/ui/misc';
 import { formatMoney } from '@/lib/billing/money';
 import { formatDate, formatDateTime } from '@/lib/utils';
 import { SowActions, ReviewBanner } from './sow-actions';
@@ -215,12 +214,10 @@ export default async function SowDetail({ params }: { params: Promise<{ id: stri
                     href={`/projects/${p.id}`}
                     className="block rounded-md border p-2.5 transition-colors hover:bg-accent/50"
                   >
-                    <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="min-w-0 truncate text-sm font-medium">{p.name}</span>
                       <StatusBadge status={p.status} />
                     </div>
-                    <Progress value={p.progressPct} className="h-1.5" />
-                    <p className="mt-1 text-xs text-muted-foreground tabular">{p.progressPct}% complete</p>
                   </Link>
                 ))}
               </CardContent>
