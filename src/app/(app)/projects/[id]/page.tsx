@@ -182,7 +182,7 @@ export default async function ProjectDetail({ params }: { params: Promise<{ id: 
             </CardHeader>
             <CardContent className="space-y-2 pt-0 text-sm">
               {project.members.map((m) => (
-                <div key={m.id} className="flex items-center gap-2">
+                <div key={m.id} data-undo-row className="flex items-center gap-2">
                   <span className="min-w-0 flex-1 truncate">{m.user.name}</span>
                   <Badge variant="muted">{m.roleLabel}</Badge>
                   {canEdit && m.userId !== project.leadDevId && (

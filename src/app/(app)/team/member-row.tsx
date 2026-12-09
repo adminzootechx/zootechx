@@ -56,6 +56,7 @@ export function MemberRow({
   return (
     <>
       <TableRow
+        data-member-row={member.id}
         onClick={canEdit ? () => setEditing(true) : undefined}
         className={cn(canEdit && 'cursor-pointer')}
       >
@@ -301,19 +302,20 @@ function RemoveDialog({
   onOpenChange: (v: boolean) => void;
 }) {
   const router = useRouter();
-  const { toast } = useToast();
-  const [pending, startTransition] = useTransition();
+  const { undoable } = useToast();
 
   const remove = () => {
-    startTransition(async () => {
-      const res = await removeTeamMemberAction(member.id);
-      if (!res.ok) {
-        toast({ title: `Could not remove ${member.name}`, description: res.error, variant: 'error' });
-        return;
-      }
-      toast({ title: `Removed ${member.name}`, description: 'Their access has stopped.', variant: 'success' });
-      onOpenChange(false);
-      router.refresh();
+    // The row hides at once; access stops only once the undo window passes.
+    const row = document.querySelector<HTMLElement>(`[data-member-row="${member.id}"]`);
+    const show = () => { if (row) row.style.display = ''; };
+    if (row) row.style.display = 'none';
+    onOpenChange(false);
+    undoable({
+      title: `Removed ${member.name}`,
+      run: () => removeTeamMemberAction(member.id),
+      onUndo: show,
+      onError: show,
+      onDone: () => router.refresh(),
     });
   };
 
@@ -330,7 +332,7 @@ function RemoveDialog({
         </DialogHeader>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button variant="destructive" onClick={remove} loading={pending}>
+          <Button variant="destructive" onClick={remove}>
             Remove {member.name.split(' ')[0]}
           </Button>
         </DialogFooter>

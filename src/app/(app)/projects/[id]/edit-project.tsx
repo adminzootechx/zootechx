@@ -12,7 +12,7 @@ import { Label } from '@/components/ui/label';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
-import { useToast } from '@/components/ui/toast';
+import { rowFor, useToast } from '@/components/ui/toast';
 import {
   setProjectMembersAction, updateProjectAction,
 } from '@/server/actions/crm';
@@ -165,7 +165,7 @@ export function TeamControls({
   mode: 'add' | { remove: string; name: string };
 }) {
   const router = useRouter();
-  const { toast } = useToast();
+  const { toast, undoable } = useToast();
   const [pending, startTransition] = useTransition();
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
@@ -189,7 +189,17 @@ export function TeamControls({
       <Button
         variant="ghost" size="icon" className="h-7 w-7" aria-label={`Remove ${mode.name}`}
         disabled={pending}
-        onClick={() => save(memberIds.filter((m) => m !== mode.remove), `${mode.name} removed`)}
+        onClick={(e) => {
+          const row = rowFor(e.currentTarget);
+          row.hide();
+          undoable({
+            title: `${mode.name} removed from the team`,
+            run: () => setProjectMembersAction(projectId, memberIds.filter((m) => m !== mode.remove)),
+            onUndo: row.show,
+            onError: row.show,
+            onDone: () => router.refresh(),
+          });
+        }}
       >
         <X className="h-4 w-4" />
       </Button>

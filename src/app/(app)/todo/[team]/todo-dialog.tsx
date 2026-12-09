@@ -39,7 +39,7 @@ export function TodoDialog({
   onOpenChange: (v: boolean) => void;
 }) {
   const router = useRouter();
-  const { toast } = useToast();
+  const { toast, undoable } = useToast();
   const [pending, startTransition] = useTransition();
 
   const canManage = people.length > 0;
@@ -158,7 +158,14 @@ export function TodoDialog({
               <Button
                 variant="ghost"
                 className="text-destructive hover:text-destructive"
-                onClick={() => run(() => deleteTodoAction(item.id), 'Deleted')}
+                onClick={() => {
+                  onOpenChange(false);
+                  undoable({
+                    title: 'To-do deleted',
+                    run: () => deleteTodoAction(item.id),
+                    onDone: () => router.refresh(),
+                  });
+                }}
                 disabled={pending}
               >
                 <Trash2 />

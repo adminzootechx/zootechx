@@ -12,7 +12,7 @@ import { Label } from '@/components/ui/label';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
-import { useToast } from '@/components/ui/toast';
+import { rowFor, useToast } from '@/components/ui/toast';
 import { addTimesheetEntryAction, deleteTimesheetEntryAction } from '@/server/actions/timesheet';
 
 const NONE = '__none__';
@@ -113,17 +113,22 @@ export function AddEntry({
 
 export function DeleteEntry({ id }: { id: string }) {
   const router = useRouter();
-  const { toast } = useToast();
-  const [pending, startTransition] = useTransition();
+  const { undoable } = useToast();
   return (
     <Button
-      variant="ghost" size="icon" aria-label="Remove entry" disabled={pending}
+      variant="ghost" size="icon" aria-label="Remove entry"
       className="h-7 w-7 text-muted-foreground hover:text-destructive"
-      onClick={() => startTransition(async () => {
-        const res = await deleteTimesheetEntryAction(id);
-        if (!res.ok) toast({ title: 'Could not remove it', description: res.error, variant: 'error' });
-        router.refresh();
-      })}
+      onClick={(e) => {
+        const row = rowFor(e.currentTarget);
+        row.hide();
+        undoable({
+          title: 'Entry removed',
+          run: () => deleteTimesheetEntryAction(id),
+          onUndo: row.show,
+          onError: row.show,
+          onDone: () => router.refresh(),
+        });
+      }}
     >
       <Trash2 className="h-3.5 w-3.5" />
     </Button>

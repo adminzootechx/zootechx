@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -23,23 +23,22 @@ export function DeleteRecordButton({
   note?: string;
 }) {
   const router = useRouter();
-  const { toast } = useToast();
+  const { undoable } = useToast();
   const [open, setOpen] = useState(false);
-  const [pending, startTransition] = useTransition();
 
   const remove = () => {
-    startTransition(async () => {
-      const res = kind === 'sow' ? await deleteSowAction(id)
-        : kind === 'project' ? await deleteProjectAction(id)
-        : await deleteInvoiceAction(id);
-      if (!res.ok) {
-        toast({ title: 'Could not delete', description: res.error, variant: 'error' });
-        return;
-      }
-      toast({ title: `${label} deleted`, variant: 'success' });
-      setOpen(false);
-      router.push(backTo);
-      router.refresh();
+    // Leave the page at once; the delete itself waits out the undo window.
+    const here = window.location.pathname;
+    setOpen(false);
+    router.push(backTo);
+    undoable({
+      title: `${label} deleted`,
+      run: () => (kind === 'sow' ? deleteSowAction(id)
+        : kind === 'project' ? deleteProjectAction(id)
+        : deleteInvoiceAction(id)),
+      onUndo: () => router.push(here),
+      onError: () => router.push(here),
+      onDone: () => router.refresh(),
     });
   };
 
@@ -53,11 +52,11 @@ export function DeleteRecordButton({
         <DialogContent className="max-w-sm">
           <DialogHeader>
             <DialogTitle>Delete {label}?</DialogTitle>
-            <DialogDescription>{note ? `${note} ` : ''}This removes it for good and cannot be undone.</DialogDescription>
+            <DialogDescription>{note ? `${note} ` : ''}You can undo it for a few seconds afterwards.</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button variant="destructive" onClick={remove} loading={pending}>Delete</Button>
+            <Button variant="destructive" onClick={remove}>Delete</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

@@ -52,7 +52,7 @@ export function VaultList({
   email: string;
 }) {
   const router = useRouter();
-  const { toast } = useToast();
+  const { toast, undoable } = useToast();
   const [pending, startTransition] = useTransition();
 
   const [revealed, setRevealed] = useState<Record<string, string>>({});
@@ -67,16 +67,18 @@ export function VaultList({
   const [removeFor, setRemoveFor] = useState<string | null>(null);
   const removeRow = credentials.find((c) => c.id === removeFor);
 
+  // Removed but still inside the undo window.
+  const [gone, setGone] = useState<Set<string>>(new Set());
   const remove = (id: string) => {
-    startTransition(async () => {
-      const res = await deleteCredentialAction(id);
-      if (!res.ok) {
-        toast({ title: 'Could not remove', description: res.error, variant: 'error' });
-        return;
-      }
-      setRemoveFor(null);
-      toast({ title: 'Credential removed', variant: 'success' });
-      router.refresh();
+    setRemoveFor(null);
+    setGone((g) => new Set(g).add(id));
+    const back = () => setGone((g) => { const n = new Set(g); n.delete(id); return n; });
+    undoable({
+      title: 'Credential removed',
+      run: () => deleteCredentialAction(id),
+      onUndo: back,
+      onError: back,
+      onDone: () => router.refresh(),
     });
   };
 
@@ -155,7 +157,7 @@ export function VaultList({
   return (
     <>
       <div className="grid gap-3 md:grid-cols-2">
-        {credentials.map((c) => {
+        {credentials.filter((c) => !gone.has(c.id)).map((c) => {
           const isRevealed = Boolean(revealed[c.id]);
           const expired = c.expiresAt && new Date(c.expiresAt) < new Date();
 

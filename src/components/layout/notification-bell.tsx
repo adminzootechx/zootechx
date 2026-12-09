@@ -3,14 +3,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
-  AlertTriangle, Bell, CheckCheck, FileText, IndianRupee, KeyRound, Receipt, UserPlus,
+  AlertTriangle, Bell, CheckCheck, FileText, IndianRupee, KeyRound, Receipt, Trash2, UserPlus,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuContent, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { relativeTime, cn } from '@/lib/utils';
 import { INVALIDATE_SESSION_URL } from '@/lib/auth-routes';
+import { useToast } from '@/components/ui/toast';
 
 interface NotificationItem {
   id: string;
@@ -83,6 +84,7 @@ export function NotificationBell() {
    * closes, so the reader can still tell what just arrived.
    */
   const [fresh, setFresh] = useState<Set<string>>(new Set());
+  const [open, setOpen] = useState(false);
   const onOpenChange = (open: boolean) => {
     if (open) {
       setFresh(new Set(items.filter((i) => !i.isRead).map((i) => i.id)));
@@ -96,14 +98,34 @@ export function NotificationBell() {
     }
   };
 
-  const newOnes = items.filter((n) => fresh.has(n.id) || !n.isRead);
-  const earlier = items.filter((n) => !fresh.has(n.id) && n.isRead);
+  // Deleted but still inside the undo window; kept out even when a poll
+  // brings them back.
+  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  const { undoable } = useToast();
+  const remove = (n: NotificationItem) => {
+    setHidden((h) => new Set(h).add(n.id));
+    const unhide = () => setHidden((h) => { const next = new Set(h); next.delete(n.id); return next; });
+    undoable({
+      title: 'Notification deleted',
+      run: async () => {
+        const res = await fetch(`/api/notifications?id=${encodeURIComponent(n.id)}`, { method: 'DELETE' });
+        return res.ok ? { ok: true } : { ok: false, error: 'The notification could not be deleted.' };
+      },
+      onUndo: unhide,
+      onError: unhide,
+      onDone: () => { setItems((prev) => prev.filter((i) => i.id !== n.id)); unhide(); },
+    });
+  };
+
+  const visible = items.filter((n) => !hidden.has(n.id));
+  const newOnes = visible.filter((n) => fresh.has(n.id) || !n.isRead);
+  const earlier = visible.filter((n) => !fresh.has(n.id) && n.isRead);
 
   const row = (n: NotificationItem) => {
     const isNew = fresh.has(n.id) || !n.isRead;
     const { icon: Icon, tone } = iconFor(n.type);
     const content = (
-      <div className={cn('flex gap-3 rounded-xl px-3 py-3 transition-colors hover:bg-accent/60', isNew && 'bg-primary/[0.06]')}>
+      <div className="flex gap-3">
         <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-lg', tone)}>
           <Icon className="h-4 w-4" />
         </span>
@@ -117,12 +139,27 @@ export function NotificationBell() {
         </div>
       </div>
     );
-    return n.linkUrl ? (
-      <DropdownMenuItem key={n.id} asChild className="block cursor-pointer p-0 focus:bg-transparent">
-        <Link href={n.linkUrl}>{content}</Link>
-      </DropdownMenuItem>
-    ) : (
-      <div key={n.id}>{content}</div>
+    // The delete button sits beside the link, not inside it, so pressing it
+    // can never open the record.
+    return (
+      <div
+        key={n.id}
+        className={cn('group/n relative rounded-xl px-3 py-3 transition-colors hover:bg-accent/60', isNew && 'bg-primary/[0.06]')}
+      >
+        {n.linkUrl ? (
+          <Link href={n.linkUrl} onClick={() => { setOpen(false); onOpenChange(false); }} className="block pr-6">{content}</Link>
+        ) : (
+          <div className="pr-6">{content}</div>
+        )}
+        <button
+          type="button"
+          aria-label="Delete notification"
+          onClick={(e) => { e.preventDefault(); e.stopPropagation(); remove(n); }}
+          className="absolute bottom-2.5 right-2.5 rounded-md p-1.5 text-muted-foreground opacity-0 transition hover:bg-background hover:text-destructive focus-visible:opacity-100 group-hover/n:opacity-100"
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+        </button>
+      </div>
     );
   };
 
@@ -135,7 +172,7 @@ export function NotificationBell() {
     );
 
   return (
-    <DropdownMenu onOpenChange={onOpenChange}>
+    <DropdownMenu open={open} onOpenChange={(v) => { setOpen(v); onOpenChange(v); }}>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="icon" className="relative" aria-label="Notifications">
           <Bell className="h-4 w-4" />
@@ -156,7 +193,7 @@ export function NotificationBell() {
           )}
         </div>
         <div className="max-h-[28rem] overflow-y-auto p-2 scrollbar-thin">
-          {items.length === 0 ? (
+          {visible.length === 0 ? (
             <div className="flex flex-col items-center gap-2 px-3 py-10 text-center">
               <span className="flex h-10 w-10 items-center justify-center rounded-full bg-muted">
                 <CheckCheck className="h-5 w-5 text-muted-foreground" />

@@ -74,3 +74,8 @@ export async function markRead(userId: string, notificationId?: string) {
     data: { isRead: true, readAt: new Date() },
   });
 }
+
+/** Delete one of the user's own notifications. Anyone else's is left alone. */
+export async function deleteNotification(userId: string, notificationId: string) {
+  return prisma.notification.deleteMany({ where: { id: notificationId, userId } });
+}
