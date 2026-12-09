@@ -67,6 +67,33 @@ export function clearFailures(email: string): void {
   attempts.delete(email.toLowerCase().trim());
 }
 
+/**
+ * The database-backed lockout for real accounts.
+ *
+ * The map above lives in one server process, and Vercel runs many, so on its
+ * own it barely slows a guesser down. The counter for an account is stored on
+ * its User row instead; this works out the row's next state after a wrong
+ * password. The map stays as a cheap first check for addresses with no account.
+ */
+export interface DbLockState {
+  failedLogins: number;
+  firstFailedAt: Date | null;
+  lockedUntil: Date | null;
+}
+
+export function nextFailureState(state: DbLockState, now = new Date()): DbLockState {
+  const fresh = !state.firstFailedAt || now.getTime() - state.firstFailedAt.getTime() > WINDOW_MS;
+  const failures = fresh ? 1 : state.failedLogins + 1;
+  if (failures >= MAX_ATTEMPTS) {
+    return { failedLogins: 0, firstFailedAt: null, lockedUntil: new Date(now.getTime() + LOCKOUT_MS) };
+  }
+  return { failedLogins: failures, firstFailedAt: fresh ? now : state.firstFailedAt, lockedUntil: state.lockedUntil };
+}
+
+export function isLocked(lockedUntil: Date | null, now = new Date()): boolean {
+  return Boolean(lockedUntil && lockedUntil > now);
+}
+
 /** Exposed for tests; there is no other reason to reach in. */
 export function __resetThrottle(): void {
   attempts.clear();

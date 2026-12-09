@@ -460,6 +460,11 @@ model User {
   lastLoginAt      DateTime?
   /// Sudo (re-auth) window for revealing CRITICAL secrets.
   sudoUntil        DateTime?
+  /// Wrong-password count, kept in the database so every server instance
+  /// shares it; an in-memory counter is per instance on Vercel.
+  failedLogins     Int       @default(0)
+  firstFailedAt    DateTime?
+  lockedUntil      DateTime?
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt

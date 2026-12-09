@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
-  THROTTLE, clearFailures, lockoutRemainingMs, recordFailure, __resetThrottle,
+  THROTTLE, clearFailures, lockoutRemainingMs, recordFailure, __resetThrottle, nextFailureState, isLocked, type DbLockState,
 } from '@/lib/auth-throttle';
 
 /**
@@ -43,5 +43,30 @@ describe('sign-in throttling', () => {
     clearFailures('target@xcc.test');
     recordFailure('target@xcc.test');
     expect(lockoutRemainingMs('target@xcc.test')).toBe(0);
+  });
+});
+
+describe('database lockout state', () => {
+  const t0 = new Date('2026-12-09T10:00:00Z');
+  const clean = { failedLogins: 0, firstFailedAt: null, lockedUntil: null };
+
+  it('locks after the maximum wrong passwords inside the window', () => {
+    let s: DbLockState = clean;
+    for (let i = 1; i < THROTTLE.MAX_ATTEMPTS; i++) {
+      s = nextFailureState(s, new Date(t0.getTime() + i * 1000));
+      expect(isLocked(s.lockedUntil, t0)).toBe(false);
+    }
+    s = nextFailureState(s, new Date(t0.getTime() + 60_000));
+    expect(isLocked(s.lockedUntil, new Date(t0.getTime() + 61_000))).toBe(true);
+    expect(isLocked(s.lockedUntil, new Date(t0.getTime() + 60_000 + THROTTLE.LOCKOUT_MS + 1))).toBe(false);
+  });
+
+  it('starts counting again once the window has passed', () => {
+    const s = nextFailureState(
+      { failedLogins: THROTTLE.MAX_ATTEMPTS - 1, firstFailedAt: t0, lockedUntil: null },
+      new Date(t0.getTime() + THROTTLE.WINDOW_MS + 1),
+    );
+    expect(s.failedLogins).toBe(1);
+    expect(s.lockedUntil).toBeNull();
   });
 });

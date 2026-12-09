@@ -6,7 +6,9 @@ import { z } from 'zod';
 import { prisma } from './db';
 import { authConfig } from './auth.config';
 import { audit } from './audit';
-import { clearFailures, lockoutRemainingMs, recordFailure } from './auth-throttle';
+import {
+  clearFailures, isLocked, lockoutRemainingMs, nextFailureState, recordFailure,
+} from './auth-throttle';
 
 // Auth.js redacts anything else authorize() throws, so a lockout, a suspended
 // account and a database outage would all reach the form looking the same.
@@ -48,8 +50,17 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const hash = user?.passwordHash ?? '$2a$10$invalidinvalidinvalidinvalidinvalidinvalidinvalidinvalidinv';
         const ok = await bcrypt.compare(password, hash);
 
+        // Locked accounts are refused even with the right password, and the
+        // lock is on the row, so every server instance sees it.
+        if (user && isLocked(user.lockedUntil)) {
+          throw new LockedOut();
+        }
+
         if (!user || !ok || user.deletedAt) {
           recordFailure(email);
+          if (user) {
+            await prisma.user.update({ where: { id: user.id }, data: nextFailureState(user) });
+          }
           return null;
         }
         // Sub Admin and Client are retired roles; such accounts cannot sign in.
@@ -61,7 +72,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
         await prisma.user.update({
           where: { id: user.id },
-          data: { lastLoginAt: new Date() },
+          data: { lastLoginAt: new Date(), failedLogins: 0, firstFailedAt: null, lockedUntil: null },
         });
 
         await audit({
