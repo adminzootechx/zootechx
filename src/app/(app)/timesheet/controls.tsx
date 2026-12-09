@@ -136,17 +136,18 @@ export function DeleteEntry({ id }: { id: string }) {
 }
 
 export function TimesheetPersonFilter({
-  people, week, person,
+  people, week, day, person,
 }: {
   people: Array<{ id: string; name: string }>;
   week: string;
+  day?: string;
   person?: string;
 }) {
   const router = useRouter();
   return (
     <Select
       value={person ?? EVERYONE}
-      onValueChange={(v) => router.replace(`/timesheet?week=${week}${v === EVERYONE ? '' : `&person=${v}`}`, { scroll: false })}
+      onValueChange={(v) => router.replace(`/timesheet?week=${week}${day ? `&day=${day}` : ''}${v === EVERYONE ? '' : `&person=${v}`}`, { scroll: false })}
     >
       <SelectTrigger className="sm:w-52" aria-label="Show whose timesheet"><SelectValue /></SelectTrigger>
       <SelectContent>
