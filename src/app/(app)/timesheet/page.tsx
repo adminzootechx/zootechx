@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { dayLabel, fromDbDay, toDbDay } from '@/lib/attendance';
 import { shiftDay, todayInIndia } from '@/lib/todo';
 import { staffOnly } from '@/lib/attendance-server';
-import { AddEntry, DeleteEntry, ExportCsv, TimesheetPersonFilter } from './controls';
+import { AddEntry, DeleteEntry, TimesheetPersonFilter } from './controls';
 
 export const metadata: Metadata = { title: 'Timesheet' };
 
@@ -75,8 +75,6 @@ export default async function TimesheetPage({
   const days = Array.from({ length: 7 }, (_, i) => shiftDay(start, i));
   // The person column only matters when the list can hold more than one person.
   const showPerson = seesAll && !person;
-  // Columns before Hours: Date, [Person], Start, End.
-  const hoursCol = showPerson ? 4 : 3;
   const qs = (week: string) => `/timesheet?week=${week}${person ? `&person=${person}` : ''}`;
 
   return (
@@ -128,21 +126,7 @@ export default async function TimesheetPage({
 
 
             <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-lg font-semibold">Entries</h2>
-                <ExportCsv
-                  filename={`timesheet-${start}.csv`}
-                  rows={entries.map((e) => ({
-                    date: fromDbDay(e.date),
-                    person: e.user.name,
-                    start: timeLabel(e.startHour * 60),
-                    end: timeLabel(endMinutes(e)),
-                    hours: fmtHours(Number(e.hours)),
-                    project: e.project?.name ?? '',
-                    work: e.description,
-                  }))}
-                />
-              </div>
+              <h2 className="text-lg font-semibold">Entries</h2>
 
               {worked.length === 0 ? (
                 <div className="rounded-xl border border-dashed bg-card px-4 py-14 text-center text-sm text-muted-foreground">
@@ -157,7 +141,6 @@ export default async function TimesheetPage({
                         {showPerson && <th className={`${cellCls} w-36`}>Person</th>}
                         <th className={`${cellCls} w-20`}>Start</th>
                         <th className={`${cellCls} w-20`}>End</th>
-                        <th className={`${cellCls} w-20 text-right`}>Hours</th>
                         <th className={`${cellCls} w-44`}>Project</th>
                         <th className={cellCls}>Work done</th>
                         <th className={`${cellCls} w-12`}><span className="sr-only">Delete</span></th>
@@ -165,7 +148,6 @@ export default async function TimesheetPage({
                     </thead>
                     {worked.map((day) => {
                       const rows = entries.filter((e) => fromDbDay(e.date) === day);
-                      const dayTotal = rows.reduce((sum, e) => sum + Number(e.hours), 0);
                       return (
                         <tbody key={day} id={`day-${day}`} className="scroll-mt-24">
                           {rows.map((e, i) => (
@@ -178,7 +160,6 @@ export default async function TimesheetPage({
                               {showPerson && <td className={`${cellCls} whitespace-nowrap font-medium`}>{e.user.name}</td>}
                               <td className={`${cellCls} font-mono tabular whitespace-nowrap`}>{timeLabel(e.startHour * 60)}</td>
                               <td className={`${cellCls} font-mono tabular whitespace-nowrap`}>{timeLabel(endMinutes(e))}</td>
-                              <td className={`${cellCls} text-right font-mono tabular`}>{fmtHours(Number(e.hours))}</td>
                               <td className={cellCls}>{e.project?.name ?? <span className="text-muted-foreground">—</span>}</td>
                               <td className={`${cellCls} break-words leading-relaxed`}>{e.description}</td>
                               <td className={`${cellCls} text-center`}>
@@ -190,25 +171,9 @@ export default async function TimesheetPage({
                               </td>
                             </tr>
                           ))}
-                          <tr className="bg-muted/40 text-xs font-semibold">
-                            <td colSpan={hoursCol} className={`${cellCls} text-right uppercase tracking-wide text-muted-foreground`}>
-                              Day total
-                            </td>
-                            <td className={`${cellCls} text-right font-mono tabular text-sm`}>{fmtHours(dayTotal)}</td>
-                            <td colSpan={3} className={cellCls} />
-                          </tr>
                         </tbody>
                       );
                     })}
-                    <tfoot>
-                      <tr className="bg-muted/70 font-semibold">
-                        <td colSpan={hoursCol} className={`${cellCls} text-right uppercase tracking-wide`}>Week total</td>
-                        <td className={`${cellCls} text-right font-mono tabular`}>
-                          {fmtHours(perDay.reduce((sum, d) => sum + d.hours, 0))}
-                        </td>
-                        <td colSpan={3} className={cellCls} />
-                      </tr>
-                    </tfoot>
                   </table>
                 </div>
               )}
