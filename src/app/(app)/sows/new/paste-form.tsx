@@ -11,7 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import {
   Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
-import { CurrencyPicker } from '@/components/ui/currency-picker';
+import { MoneyInput } from '@/components/ui/currency-picker';
 import { useToast } from '@/components/ui/toast';
 import { formatMoney } from '@/lib/billing/money';
 import { toBlocks } from '@/lib/sow/format';
@@ -69,6 +69,8 @@ export function PasteProposalForm({
   const [party, setParty] = useState(fromLeadId ? `lead:${fromLeadId}` : '');
   const [title, setTitle] = useState('');
   const [currency, setCurrency] = useState('INR');
+  // The admin's own figure; blank means use the amount found in the text.
+  const [amount, setAmount] = useState('');
   const [parsed, setParsed] = useState<Parsed | null>(null);
 
   const preview = (value: string) => {
@@ -91,7 +93,7 @@ export function PasteProposalForm({
         leadId: party.startsWith('lead:') ? party.slice(5) : undefined,
         title: title || undefined,
         text,
-        value: parsed?.detectedValue ?? undefined,
+        value: (canPrice && amount.trim()) || parsed?.detectedValue || undefined,
         currency: canPrice ? currency : undefined,
       });
       if (!res.ok || !res.data) {
@@ -120,7 +122,7 @@ export function PasteProposalForm({
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-3 pt-0">
-          <div className={canPrice ? 'grid gap-3 sm:grid-cols-2' : 'space-y-1.5'}>
+          <div className="space-y-1.5">
             <div className="space-y-1.5">
               <Label>For</Label>
               <Select value={party} onValueChange={setParty}>
@@ -152,13 +154,19 @@ export function PasteProposalForm({
                 </p>
               )}
             </div>
-            {canPrice && (
-              <div className="space-y-1.5">
-                <Label>Currency</Label>
-                <CurrencyPicker value={currency} onChange={setCurrency} />
-              </div>
-            )}
           </div>
+
+          {canPrice && (
+            <div className="space-y-1.5">
+              <Label htmlFor="p-amount">Amount</Label>
+              <MoneyInput
+                id="p-amount" inputMode="decimal" value={amount}
+                placeholder={parsed?.detectedValue ? `${parsed.detectedValue} (from your text)` : '0'}
+                currency={currency} onCurrencyChange={setCurrency}
+                onChange={(e) => setAmount(e.target.value)}
+              />
+            </div>
+          )}
 
           <div className="space-y-1.5">
             <Label htmlFor="p-title">Title</Label>
@@ -215,9 +223,9 @@ export function PasteProposalForm({
             <>
               <div className="flex flex-wrap items-center gap-2">
                 <Badge variant="default">{parsed.sections.length} sections</Badge>
-                {parsed.detectedValue && (
+                {((canPrice && amount.trim()) || parsed.detectedValue) && (
                   <Badge variant="success">
-                    Value {formatMoney(parsed.detectedValue, currency)}
+                    Value {formatMoney((canPrice && amount.trim()) || parsed.detectedValue!, currency)}
                   </Badge>
                 )}
                 {parsed.sections.some((s) => s.table) && <Badge variant="secondary">price table</Badge>}

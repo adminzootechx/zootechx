@@ -620,6 +620,9 @@ export async function createSowFromTextAction(input: {
 
     const title = (cleanInline(input.title ?? '') || parsed.title || 'Untitled proposal').slice(0, 200);
     const value = (input.value ?? parsed.detectedValue ?? '0').replace(/[,\s]/g, '');
+    if (!/^\d{1,12}(\.\d{1,2})?$/.test(value)) {
+      return { ok: false, error: 'Enter the amount as a number, like 50000 or 50000.50.' };
+    }
 
     // The scope column stays populated for the existing detail view and the
     // client portal, which read it directly.
