@@ -8,13 +8,12 @@ import { scopeFilter, can } from '@/lib/rbac';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/status-badge';
-import { Progress } from '@/components/ui/misc';
 import { Badge } from '@/components/ui/badge';
 import { formatMoney } from '@/lib/billing/money';
 import { formatDate } from '@/lib/utils';
 import { cleanInline } from '@/lib/sow/format';
 import { MilestoneControls } from './milestone-controls';
-import { AddMilestoneButton, EditProjectButton, MilestoneActions } from './edit-project';
+import { AddMilestoneButton, EditProjectButton, MilestoneActions, TeamControls } from './edit-project';
 import { PROJECT_TEAM_ROLES } from '@/lib/project-edit';
 import { DeleteRecordButton } from '@/components/delete-record-button';
 import { projectDeleteBlock } from '@/lib/delete-rules';
@@ -63,10 +62,7 @@ export default async function ProjectDetail({ params }: { params: Promise<{ id: 
       })
     : [];
   const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : '');
-  const finished = ['COMPLETED', 'APPROVED'];
-  const milestonesDone = project.milestones.filter((m) => finished.includes(m.status)).length;
-  const nextMilestone = project.milestones.find((m) => !finished.includes(m.status));
-  const totalHours = project.progressLogs.reduce((a, l) => a + Number(l.hoursSpent), 0);
+  const memberIds = project.members.map((m) => m.userId);
 
   return (
     <>
@@ -134,41 +130,11 @@ export default async function ProjectDetail({ params }: { params: Promise<{ id: 
         </div>
       </div>
 
-      {/* The five things people open this page to check, before any detail. */}
-      <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Summary label="Status">
-          <StatusBadge status={project.status} />
-          <p className="mt-2 text-xs text-muted-foreground">
-            {project.targetEndDate ? `Target ${formatDate(project.targetEndDate)}` : 'No target date'}
-          </p>
-        </Summary>
-        <Summary label="Progress">
-          <p className="text-2xl font-semibold tabular">{project.progressPct}%</p>
-          <Progress value={project.progressPct} className="mt-2 h-2" />
-        </Summary>
-        <Summary label="Milestones">
-          <p className="text-2xl font-semibold tabular">
-            {project.milestones.length ? `${milestonesDone} of ${project.milestones.length}` : 'None'}
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {!project.milestones.length
-              ? 'No milestones added yet'
-              : nextMilestone ? `Next: ${nextMilestone.title}` : 'All completed'}
-          </p>
-        </Summary>
-        <Summary label="Team">
-          <p className="text-2xl font-semibold tabular">{project.members.length}</p>
-          <p className="mt-1 truncate text-xs text-muted-foreground">
-            {project.members.map((m) => m.user.name).join(', ') || 'No members assigned'}
-          </p>
-        </Summary>
-      </div>
-
       <dl className="mb-5 grid grid-cols-2 gap-4 rounded-xl border bg-card p-4 text-sm sm:grid-cols-4">
         <Stat label="Started" value={project.startDate ? formatDate(project.startDate) : '—'} />
+        <Stat label="Target" value={project.targetEndDate ? formatDate(project.targetEndDate) : '—'} />
         <Stat label="Lead developer" value={project.leadDev?.name ?? '—'} />
-        <Stat label="Budget" value={project.budgetHours ? `${Number(project.budgetHours)} h` : '—'} />
-        <Stat label="Logged (recent)" value={`${totalHours.toFixed(1)} h`} />
+        <Stat label="Milestones" value={String(project.milestones.length)} />
       </dl>
 
       <div className="grid gap-5 lg:grid-cols-3">
@@ -253,17 +219,26 @@ export default async function ProjectDetail({ params }: { params: Promise<{ id: 
 
         <div className="space-y-4">
           <Card>
-            <CardHeader className="pb-3">
+            <CardHeader className="flex-row items-center justify-between space-y-0 pb-3">
               <CardTitle className="flex items-center gap-2 text-base">
                 <Users className="h-4 w-4" />
                 Team
               </CardTitle>
+              {canEdit && (
+                <TeamControls projectId={project.id} leadId={project.leadDevId} memberIds={memberIds} staff={staff} mode="add" />
+              )}
             </CardHeader>
             <CardContent className="space-y-2 pt-0 text-sm">
               {project.members.map((m) => (
-                <div key={m.id} className="flex items-center justify-between">
-                  <span>{m.user.name}</span>
+                <div key={m.id} className="flex items-center gap-2">
+                  <span className="min-w-0 flex-1 truncate">{m.user.name}</span>
                   <Badge variant="muted">{m.roleLabel}</Badge>
+                  {canEdit && m.userId !== project.leadDevId && (
+                    <TeamControls
+                      projectId={project.id} leadId={project.leadDevId} memberIds={memberIds} staff={staff}
+                      mode={{ remove: m.userId, name: m.user.name }}
+                    />
+                  )}
                 </div>
               ))}
               {project.members.length === 0 && (
@@ -323,17 +298,6 @@ export default async function ProjectDetail({ params }: { params: Promise<{ id: 
         </div>
       </div>
     </>
-  );
-}
-
-function Summary({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <Card>
-      <CardContent className="p-4">
-        <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
-        {children}
-      </CardContent>
-    </Card>
   );
 }
 

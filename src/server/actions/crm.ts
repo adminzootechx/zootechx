@@ -651,6 +651,54 @@ export async function updateProjectAction(id: string, raw: unknown): Promise<Act
   }
 }
 
+/**
+ * Replace a project's team from the Team card. The lead developer always
+ * stays on; only people who could be put on a project may be added.
+ */
+export async function setProjectMembersAction(id: string, memberIds: unknown): Promise<ActionResult> {
+  try {
+    const user = await requirePermission('project', 'create');
+    if (!Array.isArray(memberIds) || memberIds.length > 100 || memberIds.some((m) => typeof m !== 'string')) {
+      return { ok: false, error: 'That team list is not valid.' };
+    }
+
+    const project = await prisma.project.findFirst({
+      where: { id: String(id) },
+      select: { id: true, code: true, leadDevId: true, members: { select: { userId: true, roleLabel: true } } },
+    });
+    if (!project) return { ok: false, error: 'That project no longer exists.' };
+
+    const team = planTeam(project.members, memberIds as string[], project.leadDevId);
+    const incoming = team.add.map((m) => m.userId);
+    if (incoming.length) {
+      const eligible = await prisma.user.count({
+        where: { id: { in: incoming }, role: { in: PROJECT_TEAM_ROLES }, status: 'ACTIVE', deletedAt: null },
+      });
+      if (eligible !== incoming.length) {
+        return { ok: false, error: 'Someone on that list cannot be added to a project.' };
+      }
+    }
+
+    await prisma.$transaction([
+      prisma.projectMember.deleteMany({ where: { projectId: project.id, userId: { in: team.remove } } }),
+      prisma.projectMember.createMany({ data: team.add.map((m) => ({ ...m, projectId: project.id })) }),
+    ]);
+
+    await audit({
+      actorId: user.id, actorEmail: user.email, actorRole: user.role,
+      action: 'project.team', entity: 'project', entityId: project.id,
+      summary: `Changed the team on ${project.code}`,
+      metadata: { added: incoming, removed: team.remove },
+    });
+
+    revalidatePath('/projects');
+    revalidatePath(`/projects/${project.id}`);
+    return { ok: true };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
 export async function addMilestoneAction(raw: unknown): Promise<ActionResult> {
   try {
     const parsed = milestoneSchema.safeParse(raw);

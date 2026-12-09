@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Trash2, UserPlus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -15,7 +15,8 @@ import {
 } from '@/components/ui/select';
 import { useToast } from '@/components/ui/toast';
 import {
-  addMilestoneAction, deleteMilestoneAction, editMilestoneAction, updateProjectAction,
+  addMilestoneAction, deleteMilestoneAction, editMilestoneAction, setProjectMembersAction,
+  updateProjectAction,
 } from '@/server/actions/crm';
 
 /** Sentinel: Radix refuses an empty string as a SelectItem value. */
@@ -132,39 +133,8 @@ export function EditProjectButton({
                 </SelectContent>
               </Select>
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="ep-hours">Budget hours</Label>
-              <Input id="ep-hours" inputMode="decimal" value={form.budgetHours} onChange={(e) => set('budgetHours', e.target.value)} />
-              {err('budgetHours')}
-            </div>
           </div>
 
-          <fieldset>
-            <legend className="mb-2 text-sm font-medium">Team</legend>
-            <div className="grid gap-2 sm:grid-cols-2">
-              {staff.map((s) => {
-                const isLead = form.leadDevId === s.id;
-                const on = isLead || form.memberIds.includes(s.id);
-                return (
-                  <label key={s.id} className="flex items-center gap-2.5 rounded-lg border px-3 py-2 text-sm">
-                    <input
-                      type="checkbox"
-                      className="h-4 w-4 accent-primary"
-                      checked={on}
-                      disabled={isLead}
-                      onChange={(e) =>
-                        set('memberIds', e.target.checked
-                          ? [...form.memberIds, s.id]
-                          : form.memberIds.filter((m) => m !== s.id))
-                      }
-                    />
-                    <span className="min-w-0 flex-1 truncate">{s.name}</span>
-                    {isLead && <span className="text-xs text-muted-foreground">Lead</span>}
-                  </label>
-                );
-              })}
-            </div>
-          </fieldset>
 
           <div className="space-y-1.5">
             <Label htmlFor="ep-desc">Description</Label>
@@ -317,5 +287,93 @@ function MilestoneDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/**
+ * Add or remove people on the Team card itself. The lead developer is set in
+ * Edit project and cannot be removed here.
+ */
+export function TeamControls({
+  projectId, leadId, memberIds, staff, mode,
+}: {
+  projectId: string;
+  leadId: string | null;
+  memberIds: string[];
+  staff: Array<{ id: string; name: string }>;
+  mode: 'add' | { remove: string; name: string };
+}) {
+  const router = useRouter();
+  const { toast } = useToast();
+  const [pending, startTransition] = useTransition();
+  const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
+  const available = staff.filter((s) => !memberIds.includes(s.id) && s.id !== leadId);
+
+  const save = (next: string[], done: string) => {
+    startTransition(async () => {
+      const res = await setProjectMembersAction(projectId, next);
+      if (!res.ok) {
+        toast({ title: 'Could not update the team', description: res.error, variant: 'error' });
+        return;
+      }
+      toast({ title: done, variant: 'success' });
+      setOpen(false);
+      router.refresh();
+    });
+  };
+
+  if (mode !== 'add') {
+    return (
+      <Button
+        variant="ghost" size="icon" className="h-7 w-7" aria-label={`Remove ${mode.name}`}
+        disabled={pending}
+        onClick={() => save(memberIds.filter((m) => m !== mode.remove), `${mode.name} removed`)}
+      >
+        <X className="h-4 w-4" />
+      </Button>
+    );
+  }
+
+  return (
+    <>
+      <Button variant="outline" size="sm" onClick={() => { setPicked([]); setOpen(true); }}>
+        <UserPlus />
+        Add member
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Add team members</DialogTitle>
+            <DialogDescription>Pick everyone who works on this project.</DialogDescription>
+          </DialogHeader>
+          {available.length === 0 ? (
+            <p className="py-4 text-center text-sm text-muted-foreground">Everyone is already on this project.</p>
+          ) : (
+            <div className="grid max-h-80 gap-2 overflow-y-auto sm:grid-cols-2">
+              {available.map((s) => (
+                <label key={s.id} className="flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-sm hover:bg-muted/40">
+                  <input
+                    type="checkbox" className="h-4 w-4 accent-primary"
+                    checked={picked.includes(s.id)}
+                    onChange={(e) => setPicked((p) => (e.target.checked ? [...p, s.id] : p.filter((x) => x !== s.id)))}
+                  />
+                  <span className="min-w-0 flex-1 truncate">{s.name}</span>
+                </label>
+              ))}
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button
+              loading={pending} disabled={picked.length === 0}
+              onClick={() => save([...memberIds, ...picked], picked.length === 1 ? 'Member added' : `${picked.length} members added`)}
+            >
+              Add {picked.length > 1 ? `${picked.length} people` : ''}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
