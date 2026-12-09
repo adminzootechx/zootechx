@@ -3,7 +3,6 @@ import { Clock, FolderKanban, ListChecks, PenLine } from 'lucide-react';
 import { StatCard } from '@/components/dashboard/stat-card';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { StatusBadge } from '@/components/ui/status-badge';
-import { Progress } from '@/components/ui/misc';
 import { Button } from '@/components/ui/button';
 import { formatDate, relativeTime } from '@/lib/utils';
 import type { getDeveloperDashboard } from '@/lib/queries/dashboard';
@@ -21,7 +20,7 @@ export function DeveloperDashboard({ data }: { data: Data }) {
               <div>
                 <p className="text-sm font-medium">Today&apos;s progress log is missing</p>
                 <p className="text-xs text-muted-foreground">
-                  Daily logs feed the client portal timeline and project profitability.
+                  Daily logs feed project profitability.
                 </p>
               </div>
             </div>
@@ -75,16 +74,12 @@ export function DeveloperDashboard({ data }: { data: Data }) {
                         </span>
                         <StatusBadge status={p.status} />
                       </div>
-                      <div className="mb-1.5 flex items-center justify-between text-xs text-muted-foreground">
+                      <div className="flex items-center justify-between text-xs text-muted-foreground">
                         <span className="truncate">{p.client.name}</span>
                         <span className="shrink-0">
                           {p.targetEndDate ? `Due ${formatDate(p.targetEndDate)}` : 'No target date'}
                         </span>
                       </div>
-                      <Progress value={p.progressPct} className="h-1.5" />
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        {p.progressPct}% · {p._count.milestones} milestones
-                      </p>
                     </Link>
                   </li>
                 ))}

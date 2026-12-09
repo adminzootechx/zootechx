@@ -14,7 +14,6 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Pagination } from '@/components/ui/pagination';
 import { formatDate, paginate, pageCount } from '@/lib/utils';
@@ -118,7 +117,6 @@ export default async function ProgressLogsPage({
                         {log.nextSteps && (
                           <p className="text-xs text-muted-foreground">Next: {log.nextSteps}</p>
                         )}
-                        {log.clientVisible && <Badge variant="success">Shared with client</Badge>}
                       </div>
                     </TableCell>
                     <TableCell data-label="Date" className="whitespace-nowrap sm:align-top">

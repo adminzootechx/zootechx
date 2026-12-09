@@ -7,7 +7,6 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/misc';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
@@ -25,7 +24,6 @@ export function ProgressLogForm({ projects }: { projects: Array<{ id: string; na
     summary: '',
     blockers: '',
     nextSteps: '',
-    clientVisible: false,
   });
 
   const submit = () => {
@@ -103,20 +101,6 @@ export function ProgressLogForm({ projects }: { projects: Array<{ id: string; na
           <Textarea
             id="next" value={form.nextSteps}
             onChange={(e) => setForm({ ...form, nextSteps: e.target.value })}
-          />
-        </div>
-
-        <div className="flex items-start justify-between gap-3 rounded-lg border p-3">
-          <div>
-            <Label htmlFor="visible">Share with the client</Label>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              Shown on the client portal timeline. Keep internal notes unshared.
-            </p>
-          </div>
-          <Switch
-            id="visible"
-            checked={form.clientVisible}
-            onCheckedChange={(v) => setForm({ ...form, clientVisible: v })}
           />
         </div>
 

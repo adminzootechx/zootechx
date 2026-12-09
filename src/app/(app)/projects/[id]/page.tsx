@@ -150,7 +150,6 @@ export default async function ProjectDetail({ params }: { params: Promise<{ id: 
                     <li key={log.id} className="py-3">
                       <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1">
                         <span className="text-sm font-medium">{log.author.name}</span>
-                        {log.clientVisible && <Badge variant="success">Shared with client</Badge>}
                         <span className="ml-auto text-xs text-muted-foreground">{formatDate(log.logDate)}</span>
                       </div>
                       <p className="whitespace-pre-line break-words text-sm">{log.summary}</p>

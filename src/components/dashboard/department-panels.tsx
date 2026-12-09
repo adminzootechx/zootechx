@@ -126,7 +126,7 @@ function SoftwarePanel({ data }: { data: Data['software'] }) {
       {missingLogs > 0 && data.rows.length > 0 && (
         <Note tone="muted">
           {missingLogs} of {data.rows.length} {missingLogs === 1 ? 'has' : 'have'} not filed
-          today&apos;s progress log. Client-visible logs feed the portal timeline.
+          today&apos;s progress log.
         </Note>
       )}
 
