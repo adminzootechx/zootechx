@@ -12,8 +12,7 @@ import { Badge } from '@/components/ui/badge';
 import { formatMoney } from '@/lib/billing/money';
 import { formatDate } from '@/lib/utils';
 import { cleanInline } from '@/lib/sow/format';
-import { MilestoneControls } from './milestone-controls';
-import { AddMilestoneButton, EditProjectButton, MilestoneActions, TeamControls } from './edit-project';
+import { EditProjectButton, TeamControls } from './edit-project';
 import { PROJECT_TEAM_ROLES } from '@/lib/project-edit';
 import { DeleteRecordButton } from '@/components/delete-record-button';
 import { projectDeleteBlock } from '@/lib/delete-rules';
@@ -32,7 +31,6 @@ export default async function ProjectDetail({ params }: { params: Promise<{ id: 
       sow: { select: { id: true, number: true, title: true } },
       leadDev: { select: { name: true } },
       members: { include: { user: { select: { id: true, name: true } } } },
-      milestones: { orderBy: { position: 'asc' } },
       progressLogs: {
         orderBy: { logDate: 'desc' },
         take: 10,
@@ -45,8 +43,6 @@ export default async function ProjectDetail({ params }: { params: Promise<{ id: 
 
   if (!project) notFound();
 
-  const canUpdateMilestone = can(user, 'milestone', 'update');
-  const canCreateMilestone = can(user, 'milestone', 'create');
   const canEdit = can(user, 'project', 'create');
   // Current members are listed too, so saving never drops someone unnoticed.
   const staff = canEdit
@@ -130,58 +126,14 @@ export default async function ProjectDetail({ params }: { params: Promise<{ id: 
         </div>
       </div>
 
-      <dl className="mb-5 grid grid-cols-2 gap-4 rounded-xl border bg-card p-4 text-sm sm:grid-cols-4">
+      <dl className="mb-5 grid grid-cols-2 gap-4 rounded-xl border bg-card p-4 text-sm sm:grid-cols-3">
         <Stat label="Started" value={project.startDate ? formatDate(project.startDate) : '—'} />
         <Stat label="Target" value={project.targetEndDate ? formatDate(project.targetEndDate) : '—'} />
         <Stat label="Lead developer" value={project.leadDev?.name ?? '—'} />
-        <Stat label="Milestones" value={String(project.milestones.length)} />
       </dl>
 
       <div className="grid gap-5 lg:grid-cols-3">
         <div className="space-y-5 lg:col-span-2">
-          <Card>
-            <CardHeader className="flex-row items-center justify-between space-y-0 pb-3">
-              <CardTitle className="text-base">Milestones</CardTitle>
-              {canCreateMilestone && <AddMilestoneButton projectId={project.id} />}
-            </CardHeader>
-            <CardContent className="pt-0">
-              {project.milestones.length === 0 ? (
-                <p className="py-6 text-center text-sm text-muted-foreground">No milestones yet.</p>
-              ) : (
-                <ul className="divide-y">
-                  {project.milestones.map((m) => (
-                    <li key={m.id} className="flex flex-wrap items-center gap-3 py-3">
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium">{m.title}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {m.dueDate ? `Due ${formatDate(m.dueDate)}` : 'No due date'}
-                          {m.billableAmount ? ` · ${formatMoney(m.billableAmount.toString(), 'INR')} billable` : ''}
-                          {m.clientVisible ? '' : ' · internal only'}
-                        </p>
-                      </div>
-                      {canUpdateMilestone ? (
-                        <MilestoneControls id={m.id} status={m.status} />
-                      ) : (
-                        <StatusBadge status={m.status} />
-                      )}
-                      {canCreateMilestone && (
-                        <div className="flex items-center">
-                          <MilestoneActions
-                            projectId={project.id}
-                            milestone={{
-                              id: m.id, title: m.title, clientVisible: m.clientVisible,
-                              dueDate: m.dueDate ? m.dueDate.toISOString().slice(0, 10) : '',
-                            }}
-                          />
-                        </div>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </CardContent>
-          </Card>
-
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="flex items-center gap-2 text-base">

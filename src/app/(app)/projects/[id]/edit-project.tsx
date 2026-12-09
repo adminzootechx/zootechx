@@ -1,22 +1,20 @@
 'use client';
 
-import { useEffect, useState, useTransition } from 'react';
+import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Pencil, Plus, Trash2, UserPlus, X } from 'lucide-react';
+import { Pencil, UserPlus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
 import { Input, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/misc';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import { useToast } from '@/components/ui/toast';
 import {
-  addMilestoneAction, deleteMilestoneAction, editMilestoneAction, setProjectMembersAction,
-  updateProjectAction,
+  setProjectMembersAction, updateProjectAction,
 } from '@/server/actions/crm';
 
 /** Sentinel: Radix refuses an empty string as a SelectItem value. */
@@ -150,143 +148,6 @@ export function EditProjectButton({
         </DialogContent>
       </Dialog>
     </>
-  );
-}
-
-export interface EditableMilestone {
-  id: string; title: string; dueDate: string; clientVisible: boolean;
-}
-
-export function AddMilestoneButton({ projectId }: { projectId: string }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
-        <Plus />
-        Add milestone
-      </Button>
-      <MilestoneDialog projectId={projectId} open={open} onOpenChange={setOpen} />
-    </>
-  );
-}
-
-/** Rename and remove, for whoever can add milestones. */
-export function MilestoneActions({ projectId, milestone }: { projectId: string; milestone: EditableMilestone }) {
-  const router = useRouter();
-  const { toast } = useToast();
-  const [pending, startTransition] = useTransition();
-  const [editing, setEditing] = useState(false);
-  const [removing, setRemoving] = useState(false);
-
-  const remove = () => {
-    startTransition(async () => {
-      const res = await deleteMilestoneAction(milestone.id);
-      if (!res.ok) {
-        toast({ title: 'Could not remove milestone', description: res.error, variant: 'error' });
-        return;
-      }
-      setRemoving(false);
-      toast({ title: 'Milestone removed', variant: 'success' });
-      router.refresh();
-    });
-  };
-
-  return (
-    <>
-      <Button variant="ghost" size="icon" aria-label={`Edit ${milestone.title}`} onClick={() => setEditing(true)}>
-        <Pencil />
-      </Button>
-      <Button
-        variant="ghost" size="icon" aria-label={`Remove ${milestone.title}`}
-        className="text-destructive hover:text-destructive" onClick={() => setRemoving(true)}
-      >
-        <Trash2 />
-      </Button>
-
-      <MilestoneDialog projectId={projectId} milestone={milestone} open={editing} onOpenChange={setEditing} />
-
-      <Dialog open={removing} onOpenChange={setRemoving}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Remove {milestone.title}?</DialogTitle>
-            <DialogDescription>Project progress will be recalculated without it.</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setRemoving(false)}>Cancel</Button>
-            <Button variant="destructive" onClick={remove} loading={pending}>Remove</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </>
-  );
-}
-
-function MilestoneDialog({
-  projectId,
-  milestone,
-  open,
-  onOpenChange,
-}: {
-  projectId: string;
-  milestone?: EditableMilestone;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) {
-  const router = useRouter();
-  const { toast } = useToast();
-  const [pending, startTransition] = useTransition();
-  const [name, setName] = useState('');
-  const [dueDate, setDueDate] = useState('');
-  const [clientVisible, setClientVisible] = useState(true);
-
-  useEffect(() => {
-    if (!open) return;
-    setName(milestone?.title ?? '');
-    setDueDate(milestone?.dueDate ?? '');
-    setClientVisible(milestone?.clientVisible ?? true);
-  }, [open, milestone]);
-
-  const save = () => {
-    startTransition(async () => {
-      const res = milestone
-        ? await editMilestoneAction(milestone.id, { title: name, dueDate, clientVisible })
-        : await addMilestoneAction({ projectId, title: name, dueDate, clientVisible });
-      if (!res.ok) {
-        toast({ title: 'Could not save milestone', description: res.error, variant: 'error' });
-        return;
-      }
-      toast({ title: milestone ? 'Milestone updated' : 'Milestone added', variant: 'success' });
-      onOpenChange(false);
-      router.refresh();
-    });
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-sm">
-        <DialogHeader>
-          <DialogTitle>{milestone ? 'Edit milestone' : 'Add milestone'}</DialogTitle>
-        </DialogHeader>
-        <div className="space-y-1.5">
-          <Label htmlFor="ms-name">Milestone</Label>
-          <Input id="ms-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Design approved" />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="ms-due">Due date (optional)</Label>
-          <Input id="ms-due" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
-        </div>
-        <div className="flex items-center justify-between rounded-lg border p-3">
-          <Label htmlFor="ms-visible">Show to client</Label>
-          <Switch id="ms-visible" checked={clientVisible} onCheckedChange={setClientVisible} />
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button onClick={save} loading={pending} disabled={name.trim().length < 2}>
-            {milestone ? 'Save' : 'Add'}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }
 
