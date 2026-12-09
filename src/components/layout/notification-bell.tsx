@@ -2,10 +2,12 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Bell, CheckCheck } from 'lucide-react';
+import {
+  AlertTriangle, Bell, CheckCheck, FileText, IndianRupee, KeyRound, Receipt, UserPlus,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { relativeTime, cn } from '@/lib/utils';
 import { INVALIDATE_SESSION_URL } from '@/lib/auth-routes';
@@ -75,14 +77,65 @@ export function NotificationBell() {
     };
   }, [load]);
 
-  const markAllRead = async () => {
-    await fetch('/api/notifications', { method: 'POST' });
-    setUnread(0);
-    setItems((prev) => prev.map((i) => ({ ...i, isRead: true })));
+  /**
+   * Opening the panel counts as seeing what is in it: the badge clears and
+   * the server marks them read. Items keep their "new" look until the panel
+   * closes, so the reader can still tell what just arrived.
+   */
+  const [fresh, setFresh] = useState<Set<string>>(new Set());
+  const onOpenChange = (open: boolean) => {
+    if (open) {
+      setFresh(new Set(items.filter((i) => !i.isRead).map((i) => i.id)));
+      if (unread > 0) {
+        setUnread(0);
+        void fetch('/api/notifications', { method: 'POST' });
+      }
+    } else {
+      setFresh(new Set());
+      setItems((prev) => prev.map((i) => ({ ...i, isRead: true })));
+    }
   };
 
+  const newOnes = items.filter((n) => fresh.has(n.id) || !n.isRead);
+  const earlier = items.filter((n) => !fresh.has(n.id) && n.isRead);
+
+  const row = (n: NotificationItem) => {
+    const isNew = fresh.has(n.id) || !n.isRead;
+    const { icon: Icon, tone } = iconFor(n.type);
+    const content = (
+      <div className={cn('flex gap-3 rounded-xl px-3 py-3 transition-colors hover:bg-accent/60', isNew && 'bg-primary/[0.06]')}>
+        <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-lg', tone)}>
+          <Icon className="h-4 w-4" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-start gap-2">
+            <p className="line-clamp-2 flex-1 text-sm font-medium leading-snug">{n.title}</p>
+            {isNew && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-primary" aria-label="New" />}
+          </div>
+          {n.body && <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground">{n.body}</p>}
+          <p className="mt-1.5 text-[11px] text-muted-foreground">{relativeTime(n.createdAt)}</p>
+        </div>
+      </div>
+    );
+    return n.linkUrl ? (
+      <DropdownMenuItem key={n.id} asChild className="block cursor-pointer p-0 focus:bg-transparent">
+        <Link href={n.linkUrl}>{content}</Link>
+      </DropdownMenuItem>
+    ) : (
+      <div key={n.id}>{content}</div>
+    );
+  };
+
+  const section = (label: string, list: NotificationItem[]) =>
+    list.length > 0 && (
+      <div className="space-y-1">
+        <p className="px-3 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
+        {list.map(row)}
+      </div>
+    );
+
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="icon" className="relative" aria-label="Notifications">
           <Bell className="h-4 w-4" />
@@ -93,50 +146,49 @@ export function NotificationBell() {
           )}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-80 p-0">
-        <div className="flex items-center justify-between border-b px-3 py-2">
+      <DropdownMenuContent align="end" sideOffset={8} className="w-[24rem] max-w-[calc(100vw-1.5rem)] rounded-2xl p-0">
+        <div className="flex items-center justify-between border-b px-4 py-3">
           <span className="text-sm font-semibold">Notifications</span>
-          {unread > 0 && (
-            <button
-              onClick={markAllRead}
-              className="flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
-            >
-              <CheckCheck className="h-3 w-3" />
-              Mark all read
-            </button>
+          {fresh.size > 0 && (
+            <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+              {fresh.size} new
+            </span>
           )}
         </div>
-        <div className="max-h-80 overflow-y-auto scrollbar-thin">
+        <div className="max-h-[28rem] overflow-y-auto p-2 scrollbar-thin">
           {items.length === 0 ? (
-            <p className="px-3 py-8 text-center text-sm text-muted-foreground">You're all caught up.</p>
+            <div className="flex flex-col items-center gap-2 px-3 py-10 text-center">
+              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-muted">
+                <CheckCheck className="h-5 w-5 text-muted-foreground" />
+              </span>
+              <p className="text-sm text-muted-foreground">You&apos;re all caught up.</p>
+            </div>
           ) : (
-            items.map((n) => {
-              const content = (
-                <div
-                  className={cn(
-                    'border-b px-3 py-2.5 transition-colors last:border-0 hover:bg-accent/50',
-                    !n.isRead && 'bg-primary/[0.04]'
-                  )}
-                >
-                  <div className="flex items-start gap-2">
-                    {!n.isRead && <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />}
-                    <div className={cn('min-w-0 flex-1', n.isRead && 'pl-3.5')}>
-                      <p className="text-sm font-medium leading-snug">{n.title}</p>
-                      {n.body && <p className="mt-0.5 text-xs text-muted-foreground">{n.body}</p>}
-                      <p className="mt-1 text-[11px] text-muted-foreground">{relativeTime(n.createdAt)}</p>
-                    </div>
-                  </div>
-                </div>
-              );
-              return n.linkUrl ? (
-                <Link key={n.id} href={n.linkUrl} className="block">{content}</Link>
-              ) : (
-                <div key={n.id}>{content}</div>
-              );
-            })
+            <>
+              {section('New', newOnes)}
+              {section(newOnes.length ? 'Earlier' : 'Recent', earlier)}
+            </>
           )}
         </div>
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+function iconFor(type: string): { icon: typeof Bell; tone: string } {
+  switch (type) {
+    case 'PAYMENT_RECEIVED': return { icon: IndianRupee, tone: 'bg-success/15 text-success' };
+    case 'PAYMENT_FAILED':
+    case 'INVOICE_OVERDUE':
+    case 'FOLLOWUP_OVERDUE': return { icon: AlertTriangle, tone: 'bg-destructive/10 text-destructive' };
+    case 'INVOICE_SENT': return { icon: Receipt, tone: 'bg-primary/10 text-primary' };
+    case 'SOW_SIGNED':
+    case 'SOW_VIEWED': return { icon: FileText, tone: 'bg-primary/10 text-primary' };
+    case 'LEAD_ASSIGNED':
+    case 'LEAD_SYNCED': return { icon: UserPlus, tone: 'bg-warning/15 text-warning' };
+    case 'TASK_ASSIGNED':
+    case 'MILESTONE_COMPLETED': return { icon: CheckCheck, tone: 'bg-success/15 text-success' };
+    case 'CREDENTIAL_REVEALED': return { icon: KeyRound, tone: 'bg-destructive/10 text-destructive' };
+    default: return { icon: Bell, tone: 'bg-muted text-foreground' };
+  }
 }
