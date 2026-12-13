@@ -71,8 +71,8 @@ const s = StyleSheet.create({
   signLine: { borderBottomWidth: 0.75, borderBottomColor: '#555555' },
   /** The mark itself sits on the ruled line, as a wet signature would. */
   signMark: { height: 30, justifyContent: 'flex-end', paddingBottom: 2 },
-  signTyped: { fontFamily: 'Times-Italic', fontSize: 16, color: '#1a237e' },
   signDrawn: { height: 28, objectFit: 'contain', objectPosition: 'left bottom' },
+  /** A typed name, the same for both parties. */
   signName: { fontSize: 11 },
 });
 
@@ -264,7 +264,7 @@ function SignatureMark({ data }: { data?: string }) {
     <View style={s.signMark}>
       {data.startsWith('data:image/')
         ? <Image src={data} style={s.signDrawn} />
-        : <Text style={s.signTyped}>{data}</Text>}
+        : <Text style={s.signName}>{data}</Text>}
     </View>
   );
 }
