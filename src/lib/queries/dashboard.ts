@@ -38,7 +38,7 @@ export async function getAdminDashboard() {
     }),
     prisma.lead.groupBy({ by: ['status'], where: { deletedAt: null }, _count: true }),
     prisma.project.count({ where: { status: { in: ['PLANNING', 'IN_PROGRESS', 'QA'] } } }),
-    prisma.task.count({ where: { status: { notIn: ['DONE', 'CANCELLED'] } } }),
+    prisma.task.count({ where: { idea: false, status: { notIn: ['DONE', 'CANCELLED'] } } }),
     prisma.followUp.count({ where: { status: 'PENDING', dueAt: { lt: now } } }),
     prisma.expense.aggregate({
       where: { expenseDate: { gte: fy.start }, status: { in: ['APPROVED', 'REIMBURSED'] } },
@@ -183,10 +183,10 @@ export async function getDeveloperDashboard(user: CurrentUser) {
       take: 10,
     }),
     prisma.task.count({
-      where: { assigneeId: user.id, status: { notIn: ['DONE', 'CANCELLED'] } },
+      where: { assigneeId: user.id, idea: false, status: { notIn: ['DONE', 'CANCELLED'] } },
     }),
     prisma.task.findMany({
-      where: { assigneeId: user.id, status: { notIn: ['DONE', 'CANCELLED'] } },
+      where: { assigneeId: user.id, idea: false, status: { notIn: ['DONE', 'CANCELLED'] } },
       orderBy: [{ dueDate: 'asc' }],
       take: 10,
       include: { project: { select: { name: true } } },
@@ -217,7 +217,7 @@ export async function getMarketingDashboard(user: CurrentUser) {
   const pivot = dayToDate(today);
   const weekEnd = dayToDate(shiftDay(today, 6));
   const monthStart = new Date(`${today.slice(0, 7)}-01T00:00:00.000Z`);
-  const open = { department: 'marketing', assigneeId: user.id, status: { notIn: ['DONE', 'CANCELLED'] as TaskStatus[] } };
+  const open = { department: 'marketing', idea: false, assigneeId: user.id, status: { notIn: ['DONE', 'CANCELLED'] as TaskStatus[] } };
 
   const [upcoming, thisWeek, overdue, doneThisMonth, syncedLeads] = await Promise.all([
     prisma.task.findMany({
@@ -229,7 +229,7 @@ export async function getMarketingDashboard(user: CurrentUser) {
     prisma.task.count({ where: { ...open, dueDate: { gte: pivot, lte: weekEnd } } }),
     prisma.task.count({ where: { ...open, dueDate: { lt: pivot } } }),
     prisma.task.count({
-      where: { department: 'marketing', assigneeId: user.id, status: 'DONE', completedAt: { gte: monthStart } },
+      where: { department: 'marketing', idea: false, assigneeId: user.id, status: 'DONE', completedAt: { gte: monthStart } },
     }),
     prisma.lead.count({ where: { source: { in: ['META_ADS', 'GOOGLE_ADS', 'LINKEDIN'] } } }),
   ]);
@@ -313,7 +313,7 @@ export async function getDepartmentPanels() {
       select: { userId: true, project: { select: { name: true, progressPct: true } } },
     }),
     prisma.task.groupBy({
-      by: ['assigneeId'], where: { status: { notIn: ['DONE', 'CANCELLED'] } }, _count: true,
+      by: ['assigneeId'], where: { idea: false, status: { notIn: ['DONE', 'CANCELLED'] } }, _count: true,
     }),
     prisma.timesheetEntry.groupBy({
       by: ['userId'], where: { date: { gte: weekAgo } }, _sum: { hours: true },
@@ -328,7 +328,7 @@ export async function getDepartmentPanels() {
       },
     }),
     prisma.task.findMany({
-      where: { department: 'marketing', status: { not: 'CANCELLED' } },
+      where: { department: 'marketing', idea: false, status: { not: 'CANCELLED' } },
       select: { assigneeId: true, status: true, dueDate: true, completedAt: true },
     }),
   ]);

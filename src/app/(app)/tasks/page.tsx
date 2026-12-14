@@ -35,6 +35,8 @@ export default async function TodoPage({
   const tasks = await prisma.task.findMany({
     where: {
       status: { not: 'CANCELLED' },
+      // Ideas are not work yet; they live on the Ideation calendar.
+      idea: false,
       ...(canManage ? (person ? { assigneeId: person } : {}) : { assigneeId: user.id }),
       ...(q ? { title: { contains: q, mode: 'insensitive' } } : {}),
     },

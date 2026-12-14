@@ -86,6 +86,32 @@ export function monthGrid(month: string): string[] {
     new Date(Date.UTC(y, m - 1, 1 - lead + i)).toISOString().slice(0, 10));
 }
 
+/** The Monday of the week a day falls in. */
+export function weekStart(day: string): string {
+  return shiftDay(day, -((dayToDate(day).getUTCDay() + 6) % 7));
+}
+
+/** The Monday to show in week view; anything unreadable falls back to this week. */
+export function parseWeek(value: string | undefined): string {
+  const ok = value && /^20\d{2}-\d{2}-\d{2}$/.test(value)
+    && !Number.isNaN(dayToDate(value).getTime()) && dateToDay(dayToDate(value)) === value;
+  return weekStart(ok ? value : todayInIndia());
+}
+
+export function weekGrid(monday: string): string[] {
+  return Array.from({ length: 7 }, (_, i) => shiftDay(monday, i));
+}
+
+/** "14 – 20 Dec 2026", or "28 Dec – 3 Jan 2027" across a month end. */
+export function weekLabel(monday: string): string {
+  const sunday = shiftDay(monday, 6);
+  const part = (day: string, opts: Intl.DateTimeFormatOptions) =>
+    dayToDate(day).toLocaleDateString('en-IN', { ...opts, timeZone: 'UTC' });
+  const from = part(monday, monday.slice(0, 7) === sunday.slice(0, 7)
+    ? { day: 'numeric' } : { day: 'numeric', month: 'short' });
+  return `${from} – ${part(sunday, { day: 'numeric', month: 'short', year: 'numeric' })}`;
+}
+
 export function shiftDay(day: string, delta: number): string {
   const d = dayToDate(day);
   d.setUTCDate(d.getUTCDate() + delta);

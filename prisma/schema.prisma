@@ -1076,6 +1076,16 @@ model Task {
   /// Cross-departmental tagging, e.g. "sales", "marketing", "dev".
   department String?
 
+  /// Marketing calendar only: platforms, format and time of a post. The
+  /// allowed values live in src/lib/content.ts.
+  channels String[] @default([])
+  format   String?
+  /// "HH:MM", 24-hour, as the person reads it on their clock.
+  postTime String?
+  /// On the Ideation calendar: a thought, not yet work. Left out of every
+  /// to-do list and count until it is moved to the to-do calendar.
+  idea     Boolean  @default(false)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

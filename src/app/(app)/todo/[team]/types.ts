@@ -1,3 +1,5 @@
+import type { Channel, Stage } from '@/lib/content';
+
 export interface TodoItem {
   id: string;
   title: string;
@@ -14,4 +16,14 @@ export interface TodoItem {
 export interface Person {
   id: string;
   name: string;
+}
+
+/** A to-do on the Marketing calendar, with what a post needs on top. */
+export interface PostItem extends TodoItem {
+  channels: Channel[];
+  format: string;
+  /** "HH:MM", or empty. */
+  time: string;
+  notes: string;
+  stage: Stage;
 }
