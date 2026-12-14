@@ -19,6 +19,8 @@ class Suspended extends CredentialsSignin { code = 'suspended'; }
 const credentialsSchema = z.object({
   email: z.string().email(),
   password: z.string().min(1),
+  // Arrives as text: the sign-in form posts it as a form field.
+  remember: z.string().optional().transform((v) => v === 'true'),
 });
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
@@ -29,12 +31,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       credentials: {
         email: { label: 'Email', type: 'email' },
         password: { label: 'Password', type: 'password' },
+        remember: { label: 'Stay signed in', type: 'checkbox' },
       },
       async authorize(raw) {
         const parsed = credentialsSchema.safeParse(raw);
         if (!parsed.success) return null;
 
-        const { email, password } = parsed.data;
+        const { email, password, remember } = parsed.data;
 
         const locked = lockoutRemainingMs(email);
         if (locked > 0) {
@@ -93,6 +96,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           clientId: user.clientId,
           image: user.avatarUrl,
           pwv: passwordVersion(user.passwordHash),
+          remember,
         };
       },
     }),

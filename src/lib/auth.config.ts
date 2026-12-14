@@ -1,5 +1,15 @@
 import type { NextAuthConfig } from 'next-auth';
 
+const HOUR = 60 * 60 * 1000;
+
+/** How long a sign-in lasts without use, unless "Stay signed in" was ticked. */
+export const IDLE_LIMIT_MS = 8 * HOUR;
+/**
+ * When it was ticked, the sign-in is meant to last for good. Browsers keep no
+ * cookie longer than 400 days, and every visit starts those 400 days again.
+ */
+export const REMEMBER_DAYS = 400;
+
 /**
  * Edge-safe half of the auth config.
  *
@@ -14,7 +24,9 @@ export const authConfig = {
   },
   session: {
     strategy: 'jwt',
-    maxAge: 60 * 60 * 8, // 8 hours
+    // Auth.js has one lifetime for everybody, so this is the longer one. The
+    // jwt callback below ends the ordinary sign-ins sooner.
+    maxAge: REMEMBER_DAYS * 24 * 60 * 60,
     updateAge: 60 * 30,
   },
   trustHost: true,
@@ -28,7 +40,13 @@ export const authConfig = {
         token.name = user.name;
         token.email = user.email;
         token.pwv = (user as { pwv?: string }).pwv;
+        token.remember = (user as { remember?: boolean }).remember === true;
+      } else if (!token.remember) {
+        // Sign-ins from before this check carry no seenAt; they start now.
+        const seenAt = typeof token.seenAt === 'number' ? token.seenAt : Date.now();
+        if (Date.now() - seenAt > IDLE_LIMIT_MS) return null;
       }
+      token.seenAt = Date.now();
       // `update()` from the client refreshes sudo state without a re-login.
       if (trigger === 'update' && session?.sudoUntil) {
         token.sudoUntil = session.sudoUntil;

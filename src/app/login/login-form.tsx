@@ -27,6 +27,7 @@ export function LoginForm() {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [remember, setRemember] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -35,7 +36,9 @@ export function LoginForm() {
     setLoading(true);
     setError(null);
 
-    const res = await signIn('credentials', { email, password, redirect: false });
+    const res = await signIn('credentials', {
+      email, password, remember: String(remember), redirect: false,
+    });
 
     if (res?.error) {
       // A bad password, a lockout and a suspension arrive as CredentialsSignin
@@ -104,6 +107,16 @@ export function LoginForm() {
             required
           />
         </div>
+
+        <label className="flex w-fit cursor-pointer items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={remember}
+            onChange={(e) => setRemember(e.target.checked)}
+            className="h-4 w-4 cursor-pointer rounded accent-primary"
+          />
+          Stay signed in
+        </label>
 
         <Button type="submit" className="w-full" loading={loading}>
           Sign in
