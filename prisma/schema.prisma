@@ -1014,8 +1014,9 @@ model Milestone {
 
 model ProgressLog {
   id            String   @id @default(cuid())
-  projectId     String
-  project       Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  /// Empty for work that belongs to no project.
+  projectId     String?
+  project       Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
   authorId      String
   author        User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
   logDate       DateTime @db.Date

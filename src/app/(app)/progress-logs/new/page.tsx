@@ -20,7 +20,7 @@ export default async function NewProgressLogPage() {
     <>
       <PageHeader
         title="Log progress"
-        subtitle="One entry per project per day. Saving again for the same day updates that entry."
+        subtitle="One entry per project per day, plus one for work outside any project. Saving again for the same day updates that entry."
       />
       <ProgressLogForm projects={projects} />
     </>

@@ -82,7 +82,7 @@ export default async function ProgressLogsPage({
             title={q ? 'Nothing matches' : 'No progress logs'}
             description={q
               ? 'Try a different search.'
-              : 'Daily logs feed project profitability and the client-facing timeline.'}
+              : 'Write down what you worked on today, with or without a project.'}
           />
         </Card>
       ) : (
@@ -99,14 +99,18 @@ export default async function ProgressLogsPage({
               </TableHeader>
               <TableBody>
                 {logs.map((log) => (
-                  <ClickableRow key={log.id} href={`/projects/${log.project.id}`} className="align-top">
+                  <LogRow key={log.id} projectId={log.project?.id}>
                     <TableCell data-label="Employee" className="font-medium sm:align-top">
                       {log.author.name}
                     </TableCell>
                     <TableCell data-label="Project" className="sm:align-top">
-                      <Link href={`/projects/${log.project.id}`} className="hover:underline">
-                        {log.project.name}
-                      </Link>
+                      {log.project ? (
+                        <Link href={`/projects/${log.project.id}`} className="hover:underline">
+                          {log.project.name}
+                        </Link>
+                      ) : (
+                        <span className="text-muted-foreground">No project</span>
+                      )}
                     </TableCell>
                     <TableCell data-label="Work completed" className="sm:align-top">
                       <div className="min-w-0 space-y-1 text-right sm:text-left">
@@ -122,7 +126,7 @@ export default async function ProgressLogsPage({
                     <TableCell data-label="Date" className="whitespace-nowrap sm:align-top">
                       {formatDate(log.logDate)}
                     </TableCell>
-                  </ClickableRow>
+                  </LogRow>
                 ))}
               </TableBody>
             </Table>
@@ -134,4 +138,10 @@ export default async function ProgressLogsPage({
       )}
     </>
   );
+}
+
+/** Opens the project when there is one; a log without a project has nowhere to go. */
+function LogRow({ projectId, children }: { projectId?: string; children: React.ReactNode }) {
+  if (!projectId) return <TableRow className="align-top">{children}</TableRow>;
+  return <ClickableRow href={`/projects/${projectId}`} className="align-top">{children}</ClickableRow>;
 }

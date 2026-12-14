@@ -883,31 +883,44 @@ export async function createProgressLogAction(raw: unknown): Promise<ActionResul
 
     const user = await requirePermission('progresslog', 'create');
     const d = parsed.data;
-    const project = await prisma.project.findFirst({
-      where: { id: d.projectId, ...scopeFilter(user, 'project') },
-      select: { id: true },
-    });
-    if (!project) return { ok: false, error: 'You are not on that project.' };
+    let projectId: string | null = null;
+    if (d.projectId) {
+      const project = await prisma.project.findFirst({
+        where: { id: d.projectId, ...scopeFilter(user, 'project') },
+        select: { id: true },
+      });
+      if (!project) return { ok: false, error: 'You are not on that project.' };
+      projectId = project.id;
+    }
     const logDate = new Date(d.logDate);
     logDate.setHours(0, 0, 0, 0);
 
-    // One log per developer per project per day — upsert rather than reject.
-    await prisma.progressLog.upsert({
-      where: {
-        projectId_authorId_logDate: { projectId: d.projectId, authorId: user.id, logDate },
-      },
-      create: {
-        projectId: d.projectId, authorId: user.id, logDate,
-        hoursSpent: d.hoursSpent ?? 0, summary: d.summary,
-        blockers: d.blockers, nextSteps: d.nextSteps,
-        // The client portal is gone, so a log is never shared with a client.
-        clientVisible: false,
-      },
-      update: {
-        summary: d.summary,
-        blockers: d.blockers, nextSteps: d.nextSteps,
-      },
-    });
+    const create = {
+      projectId, authorId: user.id, logDate,
+      hoursSpent: d.hoursSpent ?? 0, summary: d.summary,
+      blockers: d.blockers, nextSteps: d.nextSteps,
+      // The client portal is gone, so a log is never shared with a client.
+      clientVisible: false,
+    };
+    const update = { summary: d.summary, blockers: d.blockers, nextSteps: d.nextSteps };
+
+    // One log per person per project per day — upsert rather than reject.
+    if (projectId) {
+      await prisma.progressLog.upsert({
+        where: { projectId_authorId_logDate: { projectId, authorId: user.id, logDate } },
+        create,
+        update,
+      });
+    } else {
+      // The unique key treats empty projects as all different, so the day's
+      // "no project" entry has to be looked up by hand.
+      const existing = await prisma.progressLog.findFirst({
+        where: { projectId: null, authorId: user.id, logDate },
+        select: { id: true },
+      });
+      if (existing) await prisma.progressLog.update({ where: { id: existing.id }, data: update });
+      else await prisma.progressLog.create({ data: create });
+    }
 
     revalidatePath('/progress-logs');
     revalidatePath('/dashboard');

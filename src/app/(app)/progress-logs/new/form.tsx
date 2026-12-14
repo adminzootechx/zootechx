@@ -13,13 +13,16 @@ import {
 import { useToast } from '@/components/ui/toast';
 import { createProgressLogAction } from '@/server/actions/crm';
 
+/** Radix Select cannot hold an empty value. */
+const NONE = 'none';
+
 export function ProgressLogForm({ projects }: { projects: Array<{ id: string; name: string }> }) {
   const router = useRouter();
   const { toast } = useToast();
   const [pending, startTransition] = useTransition();
 
   const [form, setForm] = useState({
-    projectId: projects[0]?.id ?? '',
+    projectId: projects[0]?.id ?? NONE,
     logDate: new Date().toISOString().slice(0, 10),
     summary: '',
     blockers: '',
@@ -30,6 +33,7 @@ export function ProgressLogForm({ projects }: { projects: Array<{ id: string; na
     startTransition(async () => {
       const res = await createProgressLogAction({
         ...form,
+        projectId: form.projectId === NONE ? undefined : form.projectId,
         blockers: form.blockers || undefined,
         nextSteps: form.nextSteps || undefined,
       });
@@ -42,25 +46,16 @@ export function ProgressLogForm({ projects }: { projects: Array<{ id: string; na
     });
   };
 
-  if (projects.length === 0) {
-    return (
-      <Card>
-        <CardContent className="p-8 text-center text-sm text-muted-foreground">
-          You are not assigned to any active projects.
-        </CardContent>
-      </Card>
-    );
-  }
-
   return (
     <Card className="max-w-2xl">
       <CardContent className="space-y-4 p-5">
         <div className="grid gap-4">
           <div className="space-y-1.5">
-            <Label>Project</Label>
+            <Label>Project (optional)</Label>
             <Select value={form.projectId} onValueChange={(v) => setForm({ ...form, projectId: v })}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
+                <SelectItem value={NONE}>No project</SelectItem>
                 {projects.map((p) => (
                   <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
                 ))}

@@ -227,7 +227,8 @@ export const milestoneSchema = z.object({
 });
 
 export const progressLogSchema = z.object({
-  projectId: z.string().min(1),
+  /** Left out for work that belongs to no project. */
+  projectId: z.string().optional(),
   logDate: z.string().min(1),
   hoursSpent: z.coerce.number().min(0).max(24).optional(),
   summary: z.string().min(5, 'Say what you worked on').max(2000),
