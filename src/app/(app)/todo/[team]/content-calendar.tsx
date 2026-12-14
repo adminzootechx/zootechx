@@ -142,6 +142,9 @@ export function ContentCalendar({
     setDraft({ day, channels, assigneeId: canManage && person !== ALL ? person : undefined });
   };
 
+  /** A day opens its list; with a tile in hand it plans that platform there instead. */
+  const openDay = (day: string) => (picked ? plan(day, [picked]) : setDayList(day));
+
   const move = (id: string, day: string) => {
     const post = shown.find((t) => t.id === id);
     if (!post || post.day === day || !post.canRewrite) return;
@@ -174,10 +177,10 @@ export function ContentCalendar({
     return {
       role: 'button',
       tabIndex: 0,
-      'aria-label': `${longDay(day)}${n ? `, ${n} ${noun}${n === 1 ? '' : 's'}` : ''}. ${picked ? `Add ${CHANNELS[picked].label} ${noun}` : 'Add to this day'}`,
-      onClick: () => plan(day, picked ? [picked] : undefined),
+      'aria-label': `${longDay(day)}${n ? `, ${n} ${noun}${n === 1 ? '' : 's'}` : ''}. ${picked ? `Add ${CHANNELS[picked].label} ${noun}` : 'Open this day'}`,
+      onClick: () => openDay(day),
       onKeyDown: (e: React.KeyboardEvent) => {
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); plan(day, picked ? [picked] : undefined); }
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDay(day); }
       },
       onDragOver: (e: React.DragEvent) => {
         // Only our own tiles and posts; a file dragged in from outside is not one.
@@ -200,7 +203,7 @@ export function ContentCalendar({
     } as const;
   };
   const dayTone = (day: string) => cn(
-    'group cursor-pointer select-none text-left transition-colors focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+    'cursor-pointer select-none text-left transition-colors focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
     over === day ? 'bg-highlight/50 ring-2 ring-inset ring-foreground/40'
       : (dragging || picked) ? 'hover:bg-highlight/40' : 'hover:bg-accent/40'
   );
@@ -374,7 +377,7 @@ export function ContentCalendar({
                 <span className="text-xs font-medium text-muted-foreground">
                   {day === today ? 'Today' : format(day, { weekday: 'long' })}
                 </span>
-                <AddHint />
+                <AddButton day={day} onAdd={() => plan(day, picked ? [picked] : undefined)} />
               </div>
               <div className="space-y-1.5">{(byDay.get(day) ?? []).map((t) => card(t, 'full'))}</div>
             </div>
@@ -414,7 +417,11 @@ export function ContentCalendar({
                         >
                           {Number(day.slice(8))}
                         </span>
-                        <AddHint />
+                        {/* Too narrow for it on a phone, where the day's list has the button. */}
+                        <AddButton
+                          day={day} className="hidden sm:flex"
+                          onAdd={() => plan(day, picked ? [picked] : undefined)}
+                        />
                       </div>
 
                       {/* Titles need room; a phone gets dots and the agenda below instead. */}
@@ -486,14 +493,18 @@ export function ContentCalendar({
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{dayList ? longDay(dayList) : ''}</DialogTitle>
-            <DialogDescription>Everything on this day.</DialogDescription>
+            <DialogDescription>
+              {!dayList || !byDay.has(dayList)
+                ? anyFilter || searchParams.get('q') ? 'Nothing on this day matches your filters.' : 'Nothing on this day yet.'
+                : `${byDay.get(dayList)!.length} ${ideas ? 'idea' : 'to-do'}${byDay.get(dayList)!.length === 1 ? '' : 's'} on this day. Open one to change it.`}
+            </DialogDescription>
           </DialogHeader>
           <div className="space-y-1.5">
             {(dayList ? byDay.get(dayList) ?? [] : []).map((t) => card(t, 'full'))}
           </div>
-          <Button variant="outline" onClick={() => { const d = dayList!; setDayList(null); plan(d); }}>
+          <Button onClick={() => { const d = dayList!; setDayList(null); plan(d); }}>
             <Plus />
-            Add to this day
+            {ideas ? 'Add an idea' : 'Add a to-do'}
           </Button>
         </DialogContent>
       </Dialog>
@@ -501,12 +512,21 @@ export function ContentCalendar({
   );
 }
 
-function AddHint() {
+function AddButton({ day, onAdd, className }: { day: string; onAdd: () => void; className?: string }) {
   return (
-    <Plus
-      aria-hidden
-      className="ml-auto h-3.5 w-3.5 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
-    />
+    <button
+      type="button" aria-label={`Add to ${longDay(day)}`} title="Add to this day"
+      // Adding must not also open the day's list underneath.
+      onClick={(e) => { e.stopPropagation(); onAdd(); }}
+      onKeyDown={(e) => e.stopPropagation()}
+      className={cn(
+        'ml-auto flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors',
+        'hover:bg-primary hover:text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        className
+      )}
+    >
+      <Plus className="h-3.5 w-3.5" aria-hidden />
+    </button>
   );
 }
 
