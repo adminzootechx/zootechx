@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/table';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Badge } from '@/components/ui/badge';
+import { ChatbotTag, isChatbotLead } from '@/components/sales/chatbot-tag';
 import { Pagination } from '@/components/ui/pagination';
 import { EmptyState } from '@/components/ui/empty-state';
 import { formatMoney } from '@/lib/billing/money';
@@ -114,6 +115,7 @@ export default async function LeadsPage({
               currency: lead.currency,
               nextFollowUpAt: lead.nextFollowUpAt?.toISOString() ?? null,
               converted: Boolean(lead.convertedClientId),
+              fromChatbot: isChatbotLead(lead),
             })
           )}
         />
@@ -167,7 +169,10 @@ export default async function LeadsPage({
                           {lead.company ?? '—'}
                         </TableCell>
                         <TableCell data-label="Source">
-                          <Badge variant="muted">{lead.source.replace(/_/g, ' ')}</Badge>
+                          <span className="inline-flex flex-wrap items-center gap-1.5">
+                            <Badge variant="muted">{lead.source.replace(/_/g, ' ')}</Badge>
+                            {isChatbotLead(lead) && <ChatbotTag />}
+                          </span>
                         </TableCell>
                         <TableCell data-label="Owner" className="text-muted-foreground">
                           {lead.owner?.name ?? 'Unassigned'}

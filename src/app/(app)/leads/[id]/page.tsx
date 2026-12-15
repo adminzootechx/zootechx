@@ -10,6 +10,7 @@ import { scopeFilter, can } from '@/lib/rbac';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { ChatbotTag, isChatbotLead } from '@/components/sales/chatbot-tag';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { formatMoney } from '@/lib/billing/money';
 import { formatDate, formatDateTime, relativeTime } from '@/lib/utils';
@@ -67,6 +68,7 @@ export default async function LeadDetail({ params }: { params: Promise<{ id: str
             <h1 className="text-2xl font-semibold tracking-tight">{lead.name}</h1>
             <StatusBadge status={lead.status} />
             <Badge variant="muted">{lead.source.replace(/_/g, ' ')}</Badge>
+            {isChatbotLead(lead) && <ChatbotTag label />}
           </div>
           {lead.company && <p className="mt-1 text-sm text-muted-foreground">{lead.company}</p>}
         </div>

@@ -12,6 +12,7 @@ import { useToast } from '@/components/ui/toast';
 import { updateLeadAction } from '@/server/actions/crm';
 import { cn } from '@/lib/utils';
 import { rowLinkHandlers } from '@/components/ui/clickable-row';
+import { ChatbotTag } from '@/components/sales/chatbot-tag';
 import type { LeadStatus } from '@prisma/client';
 
 export interface BoardLead {
@@ -25,6 +26,8 @@ export interface BoardLead {
   currency: string;
   nextFollowUpAt: string | null;
   converted: boolean;
+  /** Created by the website chatbot. */
+  fromChatbot: boolean;
 }
 
 /**
@@ -240,12 +243,15 @@ export function LeadBoard({ leads, canUpdate }: { leads: BoardLead[]; canUpdate:
                         <GripVertical className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground/50" />
                       )}
                       <div className="min-w-0 flex-1">
-                        <Link
-                          href={`/leads/${lead.id}`}
-                          className="block truncate text-sm font-medium hover:underline"
-                        >
-                          {lead.name}
-                        </Link>
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <Link
+                            href={`/leads/${lead.id}`}
+                            className="block truncate text-sm font-medium hover:underline"
+                          >
+                            {lead.name}
+                          </Link>
+                          {lead.fromChatbot && <ChatbotTag />}
+                        </div>
                         {lead.company && (
                           <p className="truncate text-xs text-muted-foreground">{lead.company}</p>
                         )}
